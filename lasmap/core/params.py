@@ -15,6 +15,7 @@ class Params:
     bld_ortho_deg: float = 10.0  # próg przyciągania do kątów prostych [deg]
     bld_rect_min: float = 0.6    # min. prostokątność (pole / pole MBR)
     bld_wall_min: float = 0.3    # min. część obwodu ze ścianą (odrzuca korony drzew)
+    bld_ortho_min: float = 0.7   # min. część obwodu z krawędzi pod kątem prostym
     scale: int = 500             # skala rysunku 1:scale
     tf_warn: float = 0.05        # próg ostrzeżenia odchyłki transformacji [m]
     chunk: int = 5_000_000       # punktów na kawałek odczytu

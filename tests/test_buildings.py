@@ -74,3 +74,15 @@ def test_building_seen_from_one_side():
     # skaner widzi tylko dwie ściany (jedno stanowisko)
     b = _run(make_cloud(walls=(0, 3)))
     assert len(b) == 1
+
+
+def test_irregular_bush_rejected():
+    # zaokrąglona kępa krzewów 0-3 m (przechodzi filtr prostokątności i ścian)
+    rng = np.random.default_rng(5)
+    xyz = make_cloud(building=False)
+    k = 40000
+    a = rng.uniform(0, 2 * np.pi, k)
+    r = rng.uniform(0, 1, k) ** 0.5 * (4.0 + 0.3 * np.sin(7 * a))
+    bx, by = 30 + r * np.cos(a), 30 + r * np.sin(a)
+    bush = np.c_[bx, by, 0.02 * bx + rng.uniform(0, 3, k)]
+    assert _run(np.vstack([xyz, bush])) == []

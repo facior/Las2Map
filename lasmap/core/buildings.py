@@ -155,6 +155,18 @@ def wall_coverage(poly: Polygon, low_xy: np.ndarray) -> float:
     return float(np.isfinite(d).mean())
 
 
+def ortho_fraction(poly: Polygon, ortho_deg: float) -> float:
+    """Część obwodu (w układzie budynku, oś = x) z krawędzi ~równoległych/prostopadłych."""
+    c = np.asarray(poly.exterior.coords)
+    e = np.diff(c, axis=0)
+    L = np.hypot(e[:, 0], e[:, 1])
+    if L.sum() == 0:
+        return 0.0
+    rel = np.degrees(np.arctan2(e[:, 1], e[:, 0])) % 90
+    ok = (rel <= ortho_deg) | (rel >= 90 - ortho_deg)
+    return float(L[ok].sum() / L.sum())
+
+
 def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
                       p: Params) -> list[Polygon]:
     ng = xyz[~is_ground]
@@ -196,6 +208,8 @@ def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
         low = _rot(hi[m & hi_low] - c, -theta)
         if wall_coverage(poly, low) < p.bld_wall_min:
             continue  # brak ścian na obwodzie — najpewniej korona drzewa
+        if ortho_fraction(poly, p.bld_ortho_deg) < p.bld_ortho_min:
+            continue  # obrys nieregularny — krzewy, kępy, hałdy
         poly = regularize(poly, p.bld_ortho_deg, theta=0.0)
         back = _rot(np.asarray(poly.exterior.coords), theta) + c
         out.append(Polygon(back))
