@@ -80,3 +80,59 @@ def synth_xyz():
 @pytest.fixture
 def synth_las(tmp_path, synth_xyz):
     return write_las(tmp_path / "synth.las", synth_xyz)
+
+
+# --- scena do etapu 2 -------------------------------------------------------------
+FENCE = [(5.0, 10.0), (25.0, 10.0), (25.0, 25.0)]
+POLE = (45.0, 8.0)
+TREE = (45.0, 25.0)
+CAR = (8.0, 30.0)
+BUSH = (35.0, 15.0)
+
+
+def scene_z(x, y):
+    """Teren płaski + krawężnik 15 cm wzdłuż y=40 + skarpa 2 m między y=50 a y=54."""
+    z = np.where((y > 40) & (x > 5) & (x < 55), 0.15, 0.0)
+    return z + 2.0 * np.clip((y - 50) / 4, 0, 1)
+
+
+def make_scene(density=100, seed=1):
+    """Zwraca (xyz, is_ground)."""
+    rng = np.random.default_rng(seed)
+    n = int(60 * 60 * density)
+    x, y = rng.uniform(0, 60, n), rng.uniform(0, 60, n)
+    g = np.c_[x, y, scene_z(x, y) + rng.normal(0, 0.004, n)]
+    objs = []
+    # ogrodzenie: cienka pionowa ściana 1,5 m
+    for (x0, y0), (x1, y1) in zip(FENCE[:-1], FENCE[1:]):
+        L = np.hypot(x1 - x0, y1 - y0)
+        k = int(L * 1.5 * density)
+        t = rng.uniform(0, 1, k)
+        px = x0 + t * (x1 - x0) + rng.normal(0, 0.01, k)
+        py = y0 + t * (y1 - y0) + rng.normal(0, 0.01, k)
+        objs.append(np.c_[px, py, scene_z(px, py) + rng.uniform(0.05, 1.5, k)])
+
+    def column(cx, cy, r, h0, h1, k):
+        a = rng.uniform(0, 2 * np.pi, k)
+        return np.c_[cx + r * np.cos(a), cy + r * np.sin(a), rng.uniform(h0, h1, k)]
+    objs.append(column(*POLE, 0.08, 0.0, 7.0, 3000))                 # słup
+    objs.append(column(*TREE, 0.25, 0.0, 3.5, 4000))                 # pień
+    v = rng.normal(size=(6000, 3)); v /= np.linalg.norm(v, axis=1)[:, None]
+    objs.append(np.c_[TREE[0] + 3 * v[:, 0], TREE[1] + 3 * v[:, 1], 6 + 3 * v[:, 2]])
+    # samochód 4,5 x 1,8 x 1,5: boki + dach
+    cx, cy = CAR
+    k = 6000
+    t = rng.uniform(0, 1, k); s = rng.integers(0, 4, k); hh = rng.uniform(0.3, 1.5, k)
+    px = np.where(s == 0, cx + 4.5 * t, np.where(s == 1, cx + 4.5, np.where(s == 2, cx + 4.5 * t, cx)))
+    py = np.where(s == 0, cy, np.where(s == 1, cy + 1.8 * t, np.where(s == 2, cy + 1.8, cy + 1.8 * t)))
+    objs.append(np.c_[px, py, hh])
+    k = int(4.5 * 1.8 * density)
+    objs.append(np.c_[cx + rng.uniform(0, 4.5, k), cy + rng.uniform(0, 1.8, k), np.full(k, 1.5)])
+    # krzew: kula r=1 m
+    v = rng.normal(size=(4000, 3)); v /= np.linalg.norm(v, axis=1)[:, None]
+    r = rng.uniform(0.3, 1.0, 4000)[:, None]
+    objs.append(np.c_[BUSH[0] + r[:, 0] * v[:, 0], BUSH[1] + r[:, 0] * v[:, 1], 1.0 + r[:, 0] * v[:, 2]])
+    o = np.vstack(objs)
+    xyz = np.vstack([g, o])
+    is_g = np.r_[np.ones(len(g), bool), np.zeros(len(o), bool)]
+    return xyz, is_g

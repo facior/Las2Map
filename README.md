@@ -7,6 +7,11 @@ Program dla geodetów. Z chmury punktów ze skanera naziemnego lub mobilnego rob
 - wydziela grunt (chmury nie muszą być sklasyfikowane),
 - stawia **pikiety wysokościowe** — w siatce i w punktach charakterystycznych terenu,
 - rysuje **obrysy budynków** z kątami prostymi (oznaczone „do weryfikacji”),
+- wykrywa **drzewa i słupy** (pionowy pień; drzewo ma koronę, słup nie),
+- rysuje **ogrodzenia** (cienkie pionowe ściany 0,2–2,2 m nad terenem, z narożnikami),
+- rysuje **krawężniki** (uskok terenu 6–30 cm, płasko po obu stronach),
+- rysuje **skarpy** (nachylenie ≥ 20°, różnica wysokości ≥ 0,5 m): górna i dolna
+  krawędź oraz kreski (co druga krótsza),
 - zapisuje **DXF** (zawsze) i **DWG** (gdy zainstalowany darmowy ODA File Converter).
 
 To szkic do poprawienia w CAD, a nie gotowa mapa do PODGiK. Uzbrojenia podziemnego,
@@ -91,6 +96,16 @@ BDOT500 i mapy zasadniczej oraz z tym, czego oczekuje Wasz program (C-Geo, EWMAP
 | Opis pikiety | `PIKIETY_OPIS` | tekst, 2 miejsca po przecinku |
 | Budynek | `BUBD` | zamknięta polilinia |
 | Uwagi | `DO_WERYFIKACJI` | napis „do weryfikacji” w budynku |
+| Ściana budynku | `SCIANY_DO_WERYFIKACJI` | linia u podstawy elewacji widzianej tylko z jednej strony (budynek bez zamkniętego obrysu) |
+| Drzewo | `DRZEWA` | blok `DRZEWO` (okrąg 2 mm) w miejscu pnia |
+| Słup | `SLUPY` | blok `SLUP` (kropka 1 mm) |
+| Ogrodzenie | `OGRODZENIA` | polilinia |
+| Krawężnik | `KRAWEZNIKI` | polilinia w miejscu uskoku |
+| Skarpa | `SKARPY` | górna i dolna krawędź (polilinie) |
+| Kreski skarpy | `SKARPY_KRESKI` | od górnej krawędzi w dół spadku, co 2 mm na rysunku |
+
+Starsze własne pliki standardu bez nowych sekcji działają — brakujące sekcje biorą się
+z pliku domyślnego.
 
 ## Ograniczenia
 
@@ -98,6 +113,19 @@ BDOT500 i mapy zasadniczej oraz z tym, czego oczekuje Wasz program (C-Geo, EWMAP
   mogą dać fałszywy budynek — dlatego wszystko jest „do weryfikacji”.
 - Gdy chmura obejmuje wnętrze budynku, podłoga wygląda jak grunt — pikiety wewnątrz
   obrysów budynków są usuwane.
+- Drzewa i słupy: tylko obiekty z widocznym pniem na wysokości 1,0–1,6 m nad terenem.
+  Drzewa za gęstymi krzewami i słupy przy samej ścianie budynku (< 0,5 m) są pomijane.
+  Typ słupa (oświetleniowy, energetyczny…) i gatunek drzewa trzeba ustalić samemu.
+- Ogrodzenia: odrzucane są linie z zajętym pasem obok (boki samochodów, krzewy,
+  żywopłoty) — ogrodzenie tuż przy zaparkowanym aucie może zostać pominięte.
+  Murki i ściany oporowe do 2,2 m też trafiają na warstwę ogrodzeń. Ściana, która ciągnie
+  się wyżej niż 2,5 m, trafia na `SCIANY_DO_WERYFIKACJI` (elewacja budynku).
+- Krawężniki: wykrywane w miejscach z gęstym gruntem w chmurze; schody i progi
+  dają podobny uskok — wymagają przejrzenia.
+- Skarpy i krawężniki wykrywane są tylko tam, gdzie punkty gruntu leżą gęsto. Daleko od
+  stanowisk skanera (pojedyncze punkty) teren jest zgadywany i nic tam nie powstaje.
+- Ściany budynków bez zamkniętego obrysu (`SCIANY_DO_WERYFIKACJI`): budynek widziany tylko
+  z jednej strony — trzeba go dorysować z innych źródeł.
 - Nagłówkowi pliku LAS program nie ufa (bywa wyzerowany) — zasięg liczy z punktów.
 
 ## Testy

@@ -12,12 +12,14 @@ from .transform import ControlPoint, IDENTITY, fit_transform
 from .ground import classify_ground, build_dtm, Grid
 from .spots import make_spots, obstacles
 from .buildings import extract_buildings
+from .features import detect_features
 from .dxf_out import load_standard, write_dxf
 from .dwg import dxf_to_dwg, ODA_URL
 
 # udział etapów w pasku postępu
-_STAGES = [("Czytanie", 0.40), ("Transformacja", 0.02), ("Grunt", 0.30),
-           ("NMT", 0.05), ("Pikiety", 0.10), ("Budynki", 0.08), ("Zapis", 0.05)]
+_STAGES = [("Czytanie", 0.36), ("Transformacja", 0.02), ("Grunt", 0.27),
+           ("NMT", 0.05), ("Budynki", 0.07), ("Pikiety", 0.08), ("Obiekty", 0.11),
+           ("Zapis", 0.04)]
 
 
 @dataclass
@@ -88,11 +90,11 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
     dtm = build_dtm(xyz[g], p.dtm_cell)
     rep.append(f"NMT: {dtm.shape[1]} x {dtm.shape[0]} oczek po {p.dtm_cell} m")
 
-    pr.stage(5); check()
+    pr.stage(4); check()
     blds = extract_buildings(xyz, g, dtm, p)
     rep.append(f"Budynki (do weryfikacji): {len(blds)}")
 
-    pr.stage(4); check()
+    pr.stage(5); check()
     obs = obstacles(xyz, g, dtm)
     spots = make_spots(dtm, xyz[g], p, obs)
     if len(spots) and blds:
@@ -103,8 +105,20 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
     rep.append(f"Pikiety: {len(spots)}")
 
     pr.stage(6); check()
+    feats = detect_features(xyz, g, dtm, blds, p, progress=pr.sub)
+    rep.append(f"Drzewa: {len(feats.trees)}, słupy: {len(feats.poles)}")
+    rep.append(f"Ogrodzenia: {len(feats.fences)} linii, "
+               f"{sum(l.length for l in feats.fences):.0f} m")
+    rep.append(f"Ściany budynków bez zamkniętego obrysu: {len(feats.walls)} linii, "
+               f"{sum(l.length for l in feats.walls):.0f} m")
+    rep.append(f"Krawężniki: {len(feats.kerbs)} linii, "
+               f"{sum(l.length for l in feats.kerbs):.0f} m")
+    rep.append(f"Skarpy: {len(feats.slopes)}")
+    rep.append("Wszystkie obiekty wykryte automatycznie — do weryfikacji w terenie/na chmurze.")
+
+    pr.stage(7); check()
     os.makedirs(os.path.dirname(os.path.abspath(out_dxf)), exist_ok=True)
-    write_dxf(out_dxf, spots, blds, load_standard(std_path), p.scale)
+    write_dxf(out_dxf, spots, blds, load_standard(std_path), p.scale, feats)
     dwg = dxf_to_dwg(out_dxf, oda)
     rep.append(f"DXF: {out_dxf}")
     rep.append(f"DWG: {dwg}" if dwg else
@@ -116,4 +130,4 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
         f.write(report + "\n")
     pr.sub(1.0, "Gotowe")
     return Result(out_dxf, dwg, len(spots), len(blds), report,
-                  {"dtm": dtm, "spots": spots, "buildings": blds})
+                  {"dtm": dtm, "spots": spots, "buildings": blds, "features": feats})

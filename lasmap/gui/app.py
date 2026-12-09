@@ -490,7 +490,41 @@ class MainWindow(QMainWindow):
             br = QBrush(QColor("#ffd23f"))
             for x, y, _ in spots:
                 self.scene.addEllipse(y - r, -x - r, 2 * r, 2 * r, Qt.NoPen, br)
+        f = pv.get("features")
+        if f is not None:
+            self._draw_features(f)
         self.view.fitInView(self.scene.itemsBoundingRect(), Qt.KeepAspectRatio)
+
+    def _draw_features(self, f):
+        def pen(color, w=2):
+            p = QPen(QColor(color))
+            p.setCosmetic(True)
+            p.setWidth(w)
+            return p
+
+        def line(ln, pn):
+            pts = [QPointF(y, -x) for x, y in np.asarray(ln.coords)[:, :2]]
+            for a, b in zip(pts[:-1], pts[1:]):
+                self.scene.addLine(a.x(), a.y(), b.x(), b.y(), pn)
+        for s in f.slopes:
+            for ln in s["top"]:
+                line(ln, pen("#3ddc84", 2))
+            for ln in s["bottom"]:
+                line(ln, pen("#3ddc84", 1))
+            for ln in s["hachures"]:
+                line(ln, pen("#2a9d5c", 1))
+        for ln in f.kerbs:
+            line(ln, pen("#e0e0e0", 2))
+        for ln in f.fences:
+            line(ln, pen("#40c4ff", 2))
+        for ln in f.walls:
+            line(ln, pen("#ff4d4d", 2))
+        for x, y, _, r in f.trees:
+            r = max(r, 0.4)
+            self.scene.addEllipse(y - r, -x - r, 2 * r, 2 * r, pen("#3ddc84", 2))
+        for x, y, _ in f.poles:
+            self.scene.addEllipse(y - 0.25, -x - 0.25, 0.5, 0.5, Qt.NoPen,
+                                  QBrush(QColor("#ffffff")))
 
     def closeEvent(self, ev):
         self._save_settings()

@@ -13,16 +13,43 @@ DEFAULT_STD = Path(__file__).resolve().parent.parent / "standard_mapa_zasadnicza
 
 
 def load_standard(path: str | None = None) -> dict:
-    with open(path or DEFAULT_STD, encoding="utf-8") as f:
-        return json.load(f)
+    """Standard domyślny, nadpisany kluczami z pliku użytkownika (starsze pliki bez
+    sekcji etapu 2 dalej działają)."""
+    with open(DEFAULT_STD, encoding="utf-8") as f:
+        std = json.load(f)
+    if path:
+        with open(path, encoding="utf-8") as f:
+            for k, v in json.load(f).items():
+                if isinstance(v, dict) and isinstance(std.get(k), dict):
+                    std[k].update(v)
+                else:
+                    std[k] = v
+    return std
 
 
 def _mm(v_mm: float, scale: int) -> float:
     return v_mm * scale / 1000.0
 
 
+def _dot_block(doc, name: str, diameter: float, filled: bool):
+    blk = doc.blocks.new(name)
+    r = diameter / 2
+    blk.add_circle((0, 0), r)
+    if filled:
+        h = blk.add_hatch(color=256)
+        h.paths.add_edge_path().add_arc((0, 0), r, 0, 360)
+    blk.add_point((0, 0))
+
+
+def _line(msp, line, layer):
+    """Linia w (c0=X północ, c1=Y wschód) -> DXF (x=Y, y=X)."""
+    pts = [(y, x) for x, y in np.asarray(line.coords)[:, :2]]
+    if len(pts) >= 2:
+        msp.add_lwpolyline(pts, dxfattribs={"layer": layer})
+
+
 def write_dxf(path: str, spots: np.ndarray, buildings: list[Polygon],
-              std: dict, scale: int) -> None:
+              std: dict, scale: int, features=None) -> None:
     doc = ezdxf.new(std.get("dxf_version", "R2018"), setup=False)
     doc.units = ezdxf.units.M
     ts = std["text_style"]
@@ -61,4 +88,36 @@ def write_dxf(path: str, spots: np.ndarray, buildings: list[Polygon],
                          dxfattribs={"layer": bd["note_layer"], "style": ts["name"]})
         n.set_placement((c.y, c.x), align=TextEntityAlignment.MIDDLE_CENTER)
 
+    if features is not None:
+        _write_features(doc, msp, features, std, scale)
     doc.saveas(path)
+
+
+def _write_features(doc, msp, f, std: dict, scale: int) -> None:
+    tr, sl = std["drzewo"], std["slup"]
+    fe, kr, sk = std["ogrodzenie"], std["kraweznik"], std["skarpa"]
+    sc = std["sciana"]
+    doc.layers.add(sc["layer"], color=sc["color"])
+    for ln in f.walls:
+        _line(msp, ln, sc["layer"])
+    doc.layers.add(tr["layer"], color=tr["color"])
+    doc.layers.add(sl["layer"], color=sl["color"])
+    doc.layers.add(fe["layer"], color=fe["color"])
+    doc.layers.add(kr["layer"], color=kr["color"])
+    doc.layers.add(sk["layer"], color=sk["color"])
+    doc.layers.add(sk["hachure_layer"], color=sk["hachure_color"])
+    _dot_block(doc, tr["block"], _mm(tr["diameter_mm"], scale), filled=False)
+    _dot_block(doc, sl["block"], _mm(sl["diameter_mm"], scale), filled=True)
+    for X, Y, H, _r in f.trees:
+        msp.add_blockref(tr["block"], (Y, X, H), dxfattribs={"layer": tr["layer"]})
+    for X, Y, H in f.poles:
+        msp.add_blockref(sl["block"], (Y, X, H), dxfattribs={"layer": sl["layer"]})
+    for ln in f.fences:
+        _line(msp, ln, fe["layer"])
+    for ln in f.kerbs:
+        _line(msp, ln, kr["layer"])
+    for s in f.slopes:
+        for ln in s["top"] + s["bottom"]:
+            _line(msp, ln, sk["layer"])
+        for ln in s["hachures"]:
+            _line(msp, ln, sk["hachure_layer"])

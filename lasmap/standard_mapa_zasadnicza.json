@@ -20,6 +20,36 @@
     "note_text": "do weryfikacji",
     "note_height_mm": 1.5
   },
+  "sciana": {
+    "layer": "SCIANY_DO_WERYFIKACJI",
+    "color": 1
+  },
+  "drzewo": {
+    "layer": "DRZEWA",
+    "color": 3,
+    "block": "DRZEWO",
+    "diameter_mm": 2.0
+  },
+  "slup": {
+    "layer": "SLUPY",
+    "color": 7,
+    "block": "SLUP",
+    "diameter_mm": 1.0
+  },
+  "ogrodzenie": {
+    "layer": "OGRODZENIA",
+    "color": 4
+  },
+  "kraweznik": {
+    "layer": "KRAWEZNIKI",
+    "color": 8
+  },
+  "skarpa": {
+    "layer": "SKARPY",
+    "color": 3,
+    "hachure_layer": "SKARPY_KRESKI",
+    "hachure_color": 3
+  },
   "text_style": {
     "name": "MAPA",
     "font": "arial.ttf"
