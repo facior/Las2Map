@@ -1,0 +1,28 @@
+{
+  "_uwaga": "Nazwy warstw i znaki do zweryfikowania z załącznikami rozporządzenia w sprawie BDOT500 i mapy zasadniczej (2021). Wysokości/rozmiary w mm na rysunku; przeliczane wg skali.",
+  "pikieta": {
+    "layer": "PIKIETY",
+    "color": 7,
+    "block": "PIKIETA",
+    "dot_diameter_mm": 0.6,
+    "text_layer": "PIKIETY_OPIS",
+    "text_color": 7,
+    "text_height_mm": 1.5,
+    "text_offset_mm": 1.0,
+    "decimals": 2
+  },
+  "budynek": {
+    "layer": "BUBD",
+    "color": 1,
+    "lineweight": 35,
+    "note_layer": "DO_WERYFIKACJI",
+    "note_color": 6,
+    "note_text": "do weryfikacji",
+    "note_height_mm": 1.5
+  },
+  "text_style": {
+    "name": "MAPA",
+    "font": "arial.ttf"
+  },
+  "dxf_version": "R2018"
+}
