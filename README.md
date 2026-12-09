@@ -25,9 +25,27 @@ Do zapisu DWG: zainstaluj [ODA File Converter](https://www.opendesign.com/guestf
 
 ## Użycie
 
-**Okno:** dwuklik `run_gui.pyw` (albo `python run_gui.pyw`). Wybierz chmurę, ewentualnie
-plik punktów dostosowania, kliknij **Generuj**. Po zakończeniu po prawej pojawi się
-podgląd (cieniowany teren, pikiety, budynki), a po lewej raport.
+**Okno:** dwuklik `run_gui.pyw` (albo `python run_gui.pyw`). Wybierz chmurę — po kilku
+do kilkudziesięciu sekundach w zakładce **Chmura (układ lokalny)** pojawi się widok z góry
+(kolor = wysokość). Ewentualnie wskaż punkty dostosowania (niżej), kliknij **Generuj**.
+Po zakończeniu w zakładce **Wynik** pojawi się podgląd (cieniowany teren, pikiety,
+budynki), a po lewej raport.
+
+**Wskazywanie punktów dostosowania w oknie:**
+
+1. Kliknij **Wskaż na podglądzie** (kursor zmienia się w krzyżyk).
+2. Przybliż kółkiem myszy i kliknij punkt o znanych współrzędnych, np. narożnik budynku.
+   Program wpisze do tabeli współrzędne lokalne x, y i wysokość z gruntu przy tym miejscu.
+3. Wpisz X, Y, H tego punktu w PL-2000 (z pomiaru GNSS / tachimetrem).
+4. Powtórz dla co najmniej 3 punktów, najlepiej rozłożonych wokół obiektu.
+   Od 3 pełnych punktów tabela na bieżąco pokazuje odchyłki dXY, dH i m0;
+   odchyłki powyżej 0,05 m są na czerwono. Złe punkty zaznacz i **Usuń**.
+
+Punkty są pamiętane osobno dla każdego pliku chmury. **Wczytaj…/Zapisz…** czyta i pisze
+plik w formacie opisanym niżej; przy **Generuj** użyte punkty zapisują się też obok
+wyniku jako `*_punkty.txt`. Dokładność wskazania zależy od przybliżenia i gęstości
+podglądu (ok. 5–10 cm) — do szkicu wystarcza; przy dokładnych pracach wpisz współrzędne
+lokalne odczytane np. w CloudCompare.
 
 **Linia poleceń:**
 
@@ -43,7 +61,7 @@ Obok DXF zapisuje się raport `*_raport.txt` (liczby obiektów, odchyłki transf
 
 ## Punkty dostosowania (transformacja do PL-2000)
 
-Plik tekstowy, jeden punkt w linii — współrzędne lokalne z chmury i te same punkty w PL-2000:
+Plik tekstowy (do wiersza poleceń `--control` albo **Wczytaj…** w oknie), jeden punkt w linii — współrzędne lokalne z chmury i te same punkty w PL-2000:
 
 ```
 # nr   x_lok    y_lok    z_lok    X_2000       Y_2000       H

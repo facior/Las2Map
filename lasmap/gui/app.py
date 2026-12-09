@@ -1,4 +1,5 @@
 """Okno programu LasMap (PySide6)."""
+import json
 import os
 import sys
 import threading
@@ -12,13 +13,15 @@ from PySide6.QtWidgets import (QApplication, QDoubleSpinBox, QFileDialog, QFormL
                                QGraphicsScene, QGraphicsView, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QSpinBox,
-                               QSplitter, QVBoxLayout, QWidget)
+                               QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
 from ..core.dwg import find_oda
 from ..core.params import Params
 from ..core.pipeline import run_pipeline
 from ..core.reader import Cancelled
-from ..core.transform import load_control_points
+from ..core.overview import build_overview, sample_points
+from ..core.transform import load_control_points, save_control_points
+from .control import ControlTable, PickView
 
 
 class Worker(QObject):
@@ -34,8 +37,8 @@ class Worker(QObject):
     def run(self):
         try:
             a = self.args
-            control = load_control_points(a["control"]) if a["control"] else None
-            r = run_pipeline(a["las"], a["out"], a["params"], control, a["oda"] or None,
+            r = run_pipeline(a["las"], a["out"], a["params"], a["control"] or None,
+                             a["oda"] or None,
                              progress=lambda f, m: self.progress.emit(f, m),
                              cancel=self.cancel)
             self.finished.emit(r)
@@ -43,6 +46,29 @@ class Worker(QObject):
             self.failed.emit("Przerwano.")
         except Exception as e:  # pokazujemy użytkownikowi, szczegóły w raporcie
             self.failed.emit(f"{e}\n\n{traceback.format_exc()}")
+
+
+class OverviewWorker(QObject):
+    progress = Signal(float, str)
+    finished = Signal(str, object)
+    failed = Signal(str)
+
+    def __init__(self, path: str):
+        super().__init__()
+        self.path = path
+        self.cancel = threading.Event()
+
+    def run(self):
+        try:
+            xyz = sample_points(self.path, progress=lambda f, m: self.progress.emit(f, m),
+                                cancel=self.cancel)
+            if len(xyz) == 0:
+                raise ValueError("Plik nie zawiera punktów.")
+            self.finished.emit(self.path, build_overview(xyz))
+        except Cancelled:
+            self.failed.emit("")
+        except Exception as e:
+            self.failed.emit(f"Podgląd chmury: {e}")
 
 
 def _path_row(edit: QLineEdit, on_click) -> QWidget:
@@ -74,12 +100,14 @@ class MainWindow(QMainWindow):
         self.settings = QSettings("LasMap", settings_app)
         self.thread = None
         self.worker = None
+        self.ov = None            # podgląd chmury (układ lokalny)
+        self.ov_path = None
+        self.ov_thread = None
+        self.ov_worker = None
 
         d = Params()
         self.ed_las = QLineEdit()
         self.ed_out = QLineEdit()
-        self.ed_ctrl = QLineEdit()
-        self.ed_ctrl.setPlaceholderText("puste = chmura już w PL-2000 / bez transformacji")
         self.ed_oda = QLineEdit(find_oda() or "")
         self.ed_oda.setPlaceholderText("brak — zapis tylko do DXF")
 
@@ -97,8 +125,33 @@ class MainWindow(QMainWindow):
         ff = QFormLayout(files)
         ff.addRow("Chmura LAS/LAZ:", _path_row(self.ed_las, self.pick_las))
         ff.addRow("Wynik DXF:", _path_row(self.ed_out, self.pick_out))
-        ff.addRow("Punkty dostosowania:", _path_row(self.ed_ctrl, self.pick_ctrl))
         ff.addRow("ODA File Converter:", _path_row(self.ed_oda, self.pick_oda))
+
+        self.ed_las.editingFinished.connect(self.load_overview)
+
+        # punkty dostosowania: wskazywane na podglądzie, PL-2000 wpisywane
+        self.table = ControlTable(d.tf_warn)
+        self.table.setMinimumHeight(150)
+        self.table.changed.connect(self.on_table_changed)
+        self.btn_pick = QPushButton("Wskaż na podglądzie")
+        self.btn_pick.setCheckable(True)
+        self.btn_pick.toggled.connect(self.on_pick_toggled)
+        b_del = QPushButton("Usuń")
+        b_del.clicked.connect(self.table.remove_selected)
+        b_load = QPushButton("Wczytaj…")
+        b_load.clicked.connect(self.pick_ctrl)
+        b_save = QPushButton("Zapisz…")
+        b_save.clicked.connect(self.save_ctrl)
+        self.lbl_tf = QLabel()
+        self.lbl_tf.setWordWrap(True)
+        ctrl = QGroupBox("Punkty dostosowania (PL-2000) — puste = bez transformacji")
+        cv = QVBoxLayout(ctrl)
+        cb = QHBoxLayout()
+        for b in (self.btn_pick, b_del, b_load, b_save):
+            cb.addWidget(b)
+        cv.addLayout(cb)
+        cv.addWidget(self.table)
+        cv.addWidget(self.lbl_tf)
 
         par = QGroupBox("Parametry")
         pf = QFormLayout(par)
@@ -127,6 +180,7 @@ class MainWindow(QMainWindow):
         left = QWidget()
         lv = QVBoxLayout(left)
         lv.addWidget(files)
+        lv.addWidget(ctrl)
         lv.addWidget(par)
         lv.addLayout(btns)
         lv.addWidget(self.bar)
@@ -134,19 +188,27 @@ class MainWindow(QMainWindow):
         lv.addWidget(QLabel("Raport:"))
         lv.addWidget(self.report, 1)
 
+        self.cscene = QGraphicsScene()
+        self.cview = PickView(self.cscene)
+        self.cview.picked.connect(self.on_picked)
         self.scene = QGraphicsScene()
-        self.view = QGraphicsView(self.scene)
-        self.view.setRenderHint(QPainter.Antialiasing)
-        self.view.setDragMode(QGraphicsView.ScrollHandDrag)
-        self.view.setBackgroundBrush(QColor("#20242a"))
-        self.view.wheelEvent = self._wheel
+        self.view = PickView(self.scene)
+        for v in (self.cview, self.view):
+            v.setRenderHint(QPainter.Antialiasing)
+            v.setBackgroundBrush(QColor("#20242a"))
+        self.marks = []
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.cview, "Chmura (układ lokalny)")
+        self.tabs.addTab(self.view, "Wynik")
 
         split = QSplitter()
         split.addWidget(left)
-        split.addWidget(self.view)
+        split.addWidget(self.tabs)
         split.setSizes([430, 770])
         self.setCentralWidget(split)
         self._load_settings()
+        self.on_table_changed()
+        self.load_overview()
 
     # --- pomocnicze -------------------------------------------------------
     def _dspin(self, val, lo, hi, step, suffix):
@@ -158,10 +220,6 @@ class MainWindow(QMainWindow):
         s.setSuffix(suffix)
         return s
 
-    def _wheel(self, ev):
-        f = 1.25 if ev.angleDelta().y() > 0 else 0.8
-        self.view.scale(f, f)
-
     def params(self) -> Params:
         return Params(voxel=self.sp_voxel.value(), spot_grid=self.sp_grid.value(),
                       tin_tol=self.sp_tin.value(), bld_min_h=self.sp_bldh.value(),
@@ -169,8 +227,7 @@ class MainWindow(QMainWindow):
 
     def _load_settings(self):
         s = self.settings
-        for key, ed in (("las", self.ed_las), ("out", self.ed_out),
-                        ("ctrl", self.ed_ctrl), ("oda", self.ed_oda)):
+        for key, ed in (("las", self.ed_las), ("out", self.ed_out), ("oda", self.ed_oda)):
             v = s.value(key)
             if v:
                 ed.setText(v)
@@ -182,23 +239,40 @@ class MainWindow(QMainWindow):
         v = s.value("scale")
         if v is not None:
             self.sp_scale.setValue(int(v))
+        self._restore_table()
+
+    def _all_tables(self) -> dict:
+        try:
+            return json.loads(self.settings.value("punkty") or "{}")
+        except ValueError:
+            return {}
+
+    def _restore_table(self):
+        """Punkty dostosowania pamiętane osobno dla każdego pliku chmury."""
+        self.table.set_rows(self._all_tables().get(os.path.normcase(self.ed_las.text()), []))
 
     def _save_settings(self):
         s = self.settings
         s.setValue("las", self.ed_las.text()); s.setValue("out", self.ed_out.text())
-        s.setValue("ctrl", self.ed_ctrl.text()); s.setValue("oda", self.ed_oda.text())
+        s.setValue("oda", self.ed_oda.text())
         s.setValue("voxel", self.sp_voxel.value()); s.setValue("grid", self.sp_grid.value())
         s.setValue("tin", self.sp_tin.value()); s.setValue("bldh", self.sp_bldh.value())
         s.setValue("scale", self.sp_scale.value())
+        if self.ed_las.text():
+            t = self._all_tables()
+            t[os.path.normcase(self.ed_las.text())] = self.table.rows()
+            s.setValue("punkty", json.dumps(t))
 
     # --- wybór plików ------------------------------------------------------
     def pick_las(self):
         f, _ = QFileDialog.getOpenFileName(self, "Chmura punktów", self.ed_las.text(),
                                            "Chmury punktów (*.las *.laz)")
         if f:
+            self._save_settings()          # punkty poprzedniego pliku
             self.ed_las.setText(f)
-            if not self.ed_out.text():
-                self.ed_out.setText(os.path.splitext(f)[0] + "_mapa.dxf")
+            self.ed_out.setText(os.path.splitext(f)[0] + "_mapa.dxf")
+            self._restore_table()
+            self.load_overview()
 
     def pick_out(self):
         f, _ = QFileDialog.getSaveFileName(self, "Plik wynikowy", self.ed_out.text(), "DXF (*.dxf)")
@@ -207,9 +281,24 @@ class MainWindow(QMainWindow):
 
     def pick_ctrl(self):
         f, _ = QFileDialog.getOpenFileName(self, "Punkty dostosowania (nr x y z X Y H)",
-                                           self.ed_ctrl.text(), "Tekst (*.txt *.csv);;Wszystkie (*)")
+                                           os.path.dirname(self.ed_las.text()),
+                                           "Tekst (*.txt *.csv);;Wszystkie (*)")
         if f:
-            self.ed_ctrl.setText(f)
+            try:
+                self.table.set_points(load_control_points(f))
+            except (OSError, ValueError) as e:
+                QMessageBox.warning(self, "LasMap", str(e))
+
+    def save_ctrl(self):
+        pts = self.table.complete()
+        if not pts:
+            QMessageBox.information(self, "LasMap", "Brak pełnych punktów do zapisania.")
+            return
+        base = os.path.splitext(self.ed_las.text())[0] + "_punkty.txt"
+        f, _ = QFileDialog.getSaveFileName(self, "Zapisz punkty dostosowania", base,
+                                           "Tekst (*.txt)")
+        if f:
+            save_control_points(f, pts)
 
     def pick_oda(self):
         f, _ = QFileDialog.getOpenFileName(self, "ODAFileConverter.exe", self.ed_oda.text(),
@@ -226,8 +315,17 @@ class MainWindow(QMainWindow):
         if not out:
             out = os.path.splitext(las)[0] + "_mapa.dxf"
             self.ed_out.setText(out)
+        control = self.table.complete()
+        if 0 < len(control) < 3:
+            QMessageBox.warning(self, "LasMap", "Do transformacji potrzeba co najmniej 3 pełnych "
+                                "punktów dostosowania (albo żadnego — wtedy bez transformacji).")
+            return
         self._save_settings()
-        args = dict(las=las, out=out, control=self.ed_ctrl.text().strip(),
+        self.btn_pick.setChecked(False)
+        if control:  # zapis użytych punktów obok wyniku — do operatu
+            os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+            save_control_points(os.path.splitext(out)[0] + "_punkty.txt", control)
+        args = dict(las=las, out=out, control=control,
                     oda=self.ed_oda.text().strip(), params=self.params())
         self.report.clear()
         self.btn_run.setEnabled(False)
@@ -269,6 +367,101 @@ class MainWindow(QMainWindow):
         self.lbl.setText(f"Gotowe: {r.n_spots} pikiet, {r.n_buildings} budynków.")
         self.report.setPlainText(r.report)
         self.show_preview(r.preview)
+        self.tabs.setCurrentWidget(self.view)
+
+    # --- podgląd chmury i wskazywanie punktów ---------------------------------
+    def load_overview(self):
+        path = self.ed_las.text().strip()
+        if not os.path.isfile(path) or path == self.ov_path:
+            return
+        if self.ov_worker:
+            self.ov_worker.cancel.set()
+        self.ov_path = path
+        self.cscene.clear()
+        self.marks = []
+        self.ov = None
+        self.lbl.setText("Wczytywanie podglądu chmury…")
+        th = QThread(self)
+        wk = OverviewWorker(path)
+        wk.moveToThread(th)
+        th.started.connect(wk.run)
+        wk.progress.connect(self.on_progress)
+        wk.finished.connect(self.on_overview)
+        wk.failed.connect(self.on_overview_fail)
+        wk.finished.connect(th.quit)
+        wk.failed.connect(th.quit)
+        self.ov_thread, self.ov_worker = th, wk
+        th.start()
+
+    def on_overview_fail(self, msg):
+        if msg:
+            self.lbl.setText(msg)
+            self.ov_path = None
+
+    def on_overview(self, path, ov):
+        if path != self.ed_las.text().strip():
+            return  # w międzyczasie wybrano inny plik
+        self.set_overview(ov)
+        self.bar.setValue(0)
+        self.lbl.setText("Podgląd gotowy. „Wskaż na podglądzie” i klikaj punkty o znanych "
+                         "współrzędnych (np. narożniki budynków).")
+
+    def set_overview(self, ov):
+        self.ov = ov
+        self.cscene.clear()
+        self.marks = []
+        h, w, _ = ov.image.shape
+        q = QImage(ov.image.data, w, h, 3 * w, QImage.Format_RGB888).copy()
+        pm = self.cscene.addPixmap(QPixmap.fromImage(q))
+        pm.setScale(ov.cell)
+        pm.setPos(ov.x0, -(ov.y0 + h * ov.cell))
+        pm.setTransformationMode(Qt.SmoothTransformation)
+        self.draw_marks()
+        self.cview.fitInView(self.cscene.itemsBoundingRect(), Qt.KeepAspectRatio)
+        self.tabs.setCurrentWidget(self.cview)
+
+    def draw_marks(self):
+        for it in self.marks:
+            self.cscene.removeItem(it)
+        self.marks = []
+        if self.ov is None:
+            return
+        pen = QPen(QColor("#ff3030"))
+        pen.setCosmetic(True)
+        pen.setWidth(2)
+        s = max(0.4, self.ov.cell * 8)
+        for _, name, x, y in self.table.local_points():
+            self.marks.append(self.cscene.addLine(x - s, -y, x + s, -y, pen))
+            self.marks.append(self.cscene.addLine(x, -y - s, x, -y + s, pen))
+            t = self.cscene.addSimpleText(name)
+            t.setBrush(QColor("#ff6060"))
+            t.setFlag(t.GraphicsItemFlag.ItemIgnoresTransformations)
+            t.setPos(x + s * 0.6, -y - s * 0.6)
+            self.marks.append(t)
+
+    def on_pick_toggled(self, on):
+        if on and self.ov is None:
+            self.lbl.setText("Najpierw wybierz plik chmury i poczekaj na podgląd.")
+        if on:
+            self.tabs.setCurrentWidget(self.cview)
+        self.cview.set_pick_mode(on)
+
+    def on_picked(self, x, y):
+        if self.ov is None:
+            return
+        z = self.ov.pick(x, y)
+        if z is None:
+            self.lbl.setText("W tym miejscu nie ma punktów chmury.")
+            return
+        r = self.table.add_point(x, y, z)
+        self.table.setCurrentCell(r, 4)
+        self.table.editItem(self.table.item(r, 4))
+        self.lbl.setText(f"Dodano punkt: x {x:.3f}, y {y:.3f}, z {z:.3f}. "
+                         "Wpisz jego X, Y, H w PL-2000.")
+
+    def on_table_changed(self):
+        self.lbl_tf.setText(self.table.status)
+        self.draw_marks()
 
     # --- podgląd -----------------------------------------------------------
     def show_preview(self, pv: dict):
@@ -301,6 +494,11 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, ev):
         self._save_settings()
+        if self.ov_worker:
+            self.ov_worker.cancel.set()
+        if self.ov_thread and self.ov_thread.isRunning():
+            self.ov_thread.quit()
+            self.ov_thread.wait(3000)
         if self.worker:
             self.worker.cancel.set()
         if self.thread and self.thread.isRunning():

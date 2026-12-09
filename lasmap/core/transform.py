@@ -106,3 +106,12 @@ def fit_transform(pts: list[ControlPoint], fix_scale: bool = True):
     dof = 2 * len(pts) - u
     m0 = float(math.sqrt((rX @ rX + rY @ rY) / dof)) if dof > 0 else 0.0
     return t, res, m0
+
+
+def save_control_points(path: str, pts: list[ControlPoint]) -> None:
+    """Zapis w formacie czytanym przez load_control_points."""
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# nr x_lok y_lok z_lok X_2000 Y_2000 H\n")
+        for p in pts:
+            f.write(f"{p.name} {p.x_loc:.3f} {p.y_loc:.3f} {p.z_loc:.3f} "
+                    f"{p.X:.3f} {p.Y:.3f} {p.H:.3f}\n")

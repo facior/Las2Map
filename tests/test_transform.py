@@ -63,3 +63,14 @@ def test_load_polish_decimal(tmp_path):
 def test_identity_swaps_axes():
     out = IDENTITY.apply(np.array([[6_500_000.0, 5_500_000.0, 10.0]]))
     assert np.allclose(out[0], [5_500_000.0, 6_500_000.0, 10.0])
+
+
+def test_save_load_roundtrip(tmp_path):
+    from lasmap.core.transform import save_control_points
+    pts = cps(LOCAL)
+    f = tmp_path / "punkty.txt"
+    save_control_points(str(f), pts)
+    back = load_control_points(str(f))
+    assert [p.name for p in back] == [p.name for p in pts]
+    for a, b in zip(pts, back):
+        assert abs(a.X - b.X) < 1e-3 and abs(a.x_loc - b.x_loc) < 1e-3
