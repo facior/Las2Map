@@ -37,3 +37,19 @@ def test_cli(tmp_path, synth_las, capsys):
     main([str(synth_las), "-o", str(tmp_path / "c.dxf"), "--spot-grid", "20"])
     assert (tmp_path / "c.dxf").exists()
     assert "Pikiety" in capsys.readouterr().out
+
+
+def test_no_spots_inside_building(tmp_path):
+    import numpy as np
+    from tests.conftest import make_cloud, BLD, terrain_z
+    xyz = make_cloud()
+    x0, y0, x1, y1 = BLD
+    rng = np.random.default_rng(1)
+    k = 3000  # podłoga zeskanowana od środka
+    fx, fy = rng.uniform(x0 + 0.3, x1 - 0.3, k), rng.uniform(y0 + 0.3, y1 - 0.3, k)
+    xyz = np.vstack([xyz, np.c_[fx, fy, terrain_z(30) + np.zeros(k)]])
+    las = write_las(tmp_path / "f.las", xyz)
+    r = run_pipeline(str(las), str(tmp_path / "f.dxf"), Params(spot_grid=2.5))
+    s = r.preview["spots"]
+    inside = (s[:, 1] > x0) & (s[:, 1] < x1) & (s[:, 0] > y0) & (s[:, 0] < y1)
+    assert r.n_buildings == 1 and not inside.any()

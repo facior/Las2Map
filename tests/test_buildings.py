@@ -48,3 +48,17 @@ def test_regularize_rotated_noisy():
     out = regularize(Polygon(pts), 10.0)
     assert len(out.exterior.coords) - 1 == 4
     assert all(abs(a - 90) <= 0.01 for a in _angles(out))
+
+
+def test_rotated_building_no_staircase():
+    xyz = make_cloud()
+    c = np.array([30.0, 30.0])
+    ang = math.radians(35)
+    R = np.array([[math.cos(ang), -math.sin(ang)], [math.sin(ang), math.cos(ang)]])
+    xy = (xyz[:, :2] - c) @ R.T + c
+    keep = (xy >= 0).all(1) & (xy <= 60).all(1)
+    xyz = np.c_[xy, xyz[:, 2]][keep]
+    b = _run(xyz)
+    assert len(b) == 1
+    assert len(b[0].exterior.coords) - 1 == 4
+    assert abs(b[0].area - 120) <= 8

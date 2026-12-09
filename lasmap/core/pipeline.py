@@ -3,6 +3,8 @@ from dataclasses import dataclass, field
 import os
 import time
 import numpy as np
+import shapely
+from shapely.ops import unary_union
 
 from .params import Params
 from .reader import read_thinned, Cancelled
@@ -85,14 +87,19 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
     dtm = build_dtm(xyz[g], p.dtm_cell)
     rep.append(f"NMT: {dtm.shape[1]} x {dtm.shape[0]} oczek po {p.dtm_cell} m")
 
-    pr.stage(4); check()
-    obs = obstacles(xyz, g, dtm)
-    spots = make_spots(dtm, xyz[g], p, obs)
-    rep.append(f"Pikiety: {len(spots)}")
-
     pr.stage(5); check()
     blds = extract_buildings(xyz, g, dtm, p)
     rep.append(f"Budynki (do weryfikacji): {len(blds)}")
+
+    pr.stage(4); check()
+    obs = obstacles(xyz, g, dtm)
+    spots = make_spots(dtm, xyz[g], p, obs)
+    if len(spots) and blds:
+        # bez pikiet wewnątrz budynków (skan może obejmować podłogi)
+        zone = unary_union(blds).buffer(0.3)
+        keep = ~shapely.contains_xy(zone, spots[:, 0], spots[:, 1])
+        spots = spots[keep]
+    rep.append(f"Pikiety: {len(spots)}")
 
     pr.stage(6); check()
     os.makedirs(os.path.dirname(os.path.abspath(out_dxf)), exist_ok=True)

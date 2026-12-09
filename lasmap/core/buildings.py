@@ -6,7 +6,7 @@ domykana morfologicznie i wypełniana, a obrys brany z zewnętrznej granicy.
 import math
 import numpy as np
 from scipy import ndimage
-from shapely.geometry import Polygon, box
+from shapely.geometry import MultiPoint, Polygon, box
 from shapely.ops import unary_union
 
 from .ground import Grid
@@ -37,7 +37,8 @@ def _line_intersection(p1, d1, p2, d2):
     return p1 + t * d1
 
 
-def regularize(poly: Polygon, ortho_deg: float, min_edge: float = 0.5) -> Polygon:
+def regularize(poly: Polygon, ortho_deg: float, min_edge: float = 0.5,
+               theta: float | None = None) -> Polygon:
     """Przyciąga krawędzie do kierunku dominującego i prostopadłego.
 
     Krawędzie krótsze niż min_edge (schodki z rastra) są pomijane."""
@@ -47,8 +48,9 @@ def regularize(poly: Polygon, ortho_deg: float, min_edge: float = 0.5) -> Polygo
         return poly
     edges = [(c[i], c[(i + 1) % n]) for i in range(n)]
     lens = [np.linalg.norm(b - a) for a, b in edges]
-    a, b = edges[int(np.argmax(lens))]
-    theta = math.atan2(b[1] - a[1], b[0] - a[0])
+    if theta is None:
+        a, b = edges[int(np.argmax(lens))]
+        theta = math.atan2(b[1] - a[1], b[0] - a[0])
     lines = []  # (punkt, kierunek, długość, przyciągnięta_oś)
     for (a, b), L in zip(edges, lens):
         if L < 1e-9:
@@ -96,45 +98,82 @@ def regularize(poly: Polygon, ortho_deg: float, min_edge: float = 0.5) -> Polygo
     return out
 
 
+def _orientation(xy: np.ndarray) -> float:
+    """Kierunek budynku: dłuższy bok najmniejszego prostokąta otaczającego."""
+    mrr = MultiPoint(xy).convex_hull.minimum_rotated_rectangle
+    c = np.asarray(mrr.exterior.coords)
+    e1, e2 = c[1] - c[0], c[2] - c[1]
+    e = e1 if np.linalg.norm(e1) >= np.linalg.norm(e2) else e2
+    return math.atan2(e[1], e[0])
+
+
+def _rot(xy: np.ndarray, ang: float) -> np.ndarray:
+    """Obrót punktów o kąt ang (przeciwnie do wskazówek zegara)."""
+    ca, sa = math.cos(ang), math.sin(ang)
+    return xy @ np.array([[ca, sa], [-sa, ca]])
+
+
+def _outline(xy: np.ndarray, p: Params) -> Polygon | None:
+    """Obrys z punktów (w układzie obróconym do kierunku budynku)."""
+    pad = 5
+    o = xy.min(axis=0) - pad * CELL
+    ix = ((xy[:, 0] - o[0]) / CELL).astype(int)
+    iy = ((xy[:, 1] - o[1]) / CELL).astype(int)
+    occ = np.zeros((iy.max() + pad + 1, ix.max() + pad + 1), bool)
+    occ[iy, ix] = True
+    occ = ndimage.binary_closing(occ, iterations=3)
+    occ = ndimage.binary_fill_holes(occ)
+    lab, n = ndimage.label(occ)
+    if n == 0:
+        return None
+    sizes = ndimage.sum(occ, lab, range(1, n + 1))
+    poly = _cells_to_polygon(lab == int(np.argmax(sizes)) + 1, o[0], o[1], CELL)
+    if poly.geom_type != "Polygon":
+        poly = max(poly.geoms, key=lambda g: g.area)
+    poly = Polygon(poly.exterior).buffer(-CELL / 2, join_style="mitre")
+    if poly.is_empty:
+        return None
+    if poly.geom_type != "Polygon":
+        poly = max(poly.geoms, key=lambda g: g.area)
+    return poly.simplify(p.bld_dp, preserve_topology=True)
+
+
 def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
                       p: Params) -> list[Polygon]:
     ng = xyz[~is_ground]
     if len(ng) == 0:
         return []
     hag = ng[:, 2] - dtm.sample(ng[:, 0], ng[:, 1])
-    hi = ng[hag >= p.bld_min_h]
+    hi = ng[hag >= p.bld_min_h][:, :2]
     if len(hi) == 0:
         return []
-    ny = int(math.ceil(dtm.shape[0] * dtm.cell / CELL))
-    nx = int(math.ceil(dtm.shape[1] * dtm.cell / CELL))
-    ix = np.clip(((hi[:, 0] - dtm.x0) / CELL).astype(int), 0, nx - 1)
-    iy = np.clip(((hi[:, 1] - dtm.y0) / CELL).astype(int), 0, ny - 1)
-    occ = np.zeros((ny, nx), bool)
+    # 1) wydzielenie składowych na siatce w osiach układu
+    pad = 5  # margines: domykanie morfologiczne zjada brzeg tablicy
+    o = hi.min(axis=0) - pad * CELL
+    ix = ((hi[:, 0] - o[0]) / CELL).astype(int)
+    iy = ((hi[:, 1] - o[1]) / CELL).astype(int)
+    occ = np.zeros((iy.max() + pad + 1, ix.max() + pad + 1), bool)
     occ[iy, ix] = True
-    occ = ndimage.binary_closing(occ, iterations=3)
-    occ = ndimage.binary_fill_holes(occ)
+    occ = ndimage.binary_fill_holes(ndimage.binary_closing(occ, iterations=3))
     lab, n = ndimage.label(occ)
+    plab = lab[iy, ix]
+    sizes = np.bincount(lab.ravel(), minlength=n + 1) * CELL * CELL
     out = []
-    for k, sl in enumerate(ndimage.find_objects(lab), 1):
-        if sl is None:
+    # 2) dla każdej składowej: obrys w układzie obróconym do kierunku budynku
+    for k in range(1, n + 1):
+        if sizes[k] < p.bld_min_area:
             continue
-        m = lab[sl] == k
-        if m.sum() * CELL * CELL < p.bld_min_area:
+        pts = hi[plab == k]
+        if len(pts) < 10:
             continue
-        poly = _cells_to_polygon(m, dtm.x0 + sl[1].start * CELL,
-                                 dtm.y0 + sl[0].start * CELL, CELL)
-        if poly.geom_type != "Polygon":
-            poly = max(poly.geoms, key=lambda g: g.area)
-        poly = Polygon(poly.exterior)  # bez dziur — obrys zewnętrzny
-        poly = poly.buffer(-CELL / 2, join_style="mitre")  # komórki przeszacowują obrys
-        if poly.is_empty:
-            continue
-        if poly.geom_type != "Polygon":
-            poly = max(poly.geoms, key=lambda g: g.area)
-        poly = poly.simplify(p.bld_dp, preserve_topology=True)
-        if poly.area < p.bld_min_area:
+        theta = _orientation(pts)
+        c = pts.mean(axis=0)
+        poly = _outline(_rot(pts - c, -theta), p)
+        if poly is None or poly.area < p.bld_min_area:
             continue
         if poly.area / poly.minimum_rotated_rectangle.area < p.bld_rect_min:
             continue
-        out.append(regularize(poly, p.bld_ortho_deg))
+        poly = regularize(poly, p.bld_ortho_deg, theta=0.0)
+        back = _rot(np.asarray(poly.exterior.coords), theta) + c
+        out.append(Polygon(back))
     return out
