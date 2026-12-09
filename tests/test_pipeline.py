@@ -1,0 +1,39 @@
+import ezdxf
+from lasmap.core.params import Params
+from lasmap.core.pipeline import run_pipeline
+from lasmap.core.transform import ControlPoint
+from lasmap.__main__ import main
+from tests.conftest import write_las
+
+
+def _ctrl():
+    # przesunięcie o (6 500 000 E, 5 500 000 N), bez obrotu
+    return [ControlPoint(n, x, y, 0, 5_500_000 + y, 6_500_000 + x, 100.0)
+            for n, x, y in (("A", 0, 0), ("B", 60, 0), ("C", 0, 60))]
+
+
+def test_end_to_end_polish_path(tmp_path, synth_xyz):
+    d = tmp_path / "zlecenie ąść ŻÓŁW"
+    d.mkdir()
+    las = write_las(d / "chmura 1 - Cloud.las", synth_xyz)
+    out = d / "wynik" / "mapa.dxf"
+    r = run_pipeline(str(las), str(out), Params(), _ctrl())
+    assert out.exists() and r.dwg is None
+    assert r.n_buildings == 1 and r.n_spots >= 30
+    assert "m0" in r.report and (d / "wynik" / "mapa_raport.txt").exists()
+    msp = ezdxf.readfile(str(out)).modelspace()
+    ins = msp.query("INSERT")
+    assert all(6_500_000 <= e.dxf.insert.x <= 6_500_060 for e in ins)
+    assert all(5_500_000 <= e.dxf.insert.y <= 5_500_060 for e in ins)
+    assert all(99 < e.dxf.insert.z < 102 for e in ins)
+
+
+def test_local_warning_without_control(tmp_path, synth_las):
+    r = run_pipeline(str(synth_las), str(tmp_path / "m.dxf"), Params())
+    assert "układ lokalny" in r.report.lower() or "układzie lokalnym" in r.report
+
+
+def test_cli(tmp_path, synth_las, capsys):
+    main([str(synth_las), "-o", str(tmp_path / "c.dxf"), "--spot-grid", "20"])
+    assert (tmp_path / "c.dxf").exists()
+    assert "Pikiety" in capsys.readouterr().out

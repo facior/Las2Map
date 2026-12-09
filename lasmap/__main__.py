@@ -1,0 +1,40 @@
+"""CLI: python -m lasmap WEJŚCIE.las -o WYJŚCIE.dxf [opcje]"""
+import argparse
+import sys
+
+from .core.params import Params
+from .core.pipeline import run_pipeline
+from .core.transform import load_control_points
+from .core.dwg import find_oda
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="lasmap",
+                                 description="Chmura punktów LAS -> szkic mapy zasadniczej (DXF/DWG)")
+    ap.add_argument("las")
+    ap.add_argument("-o", "--out", required=True, help="plik wyjściowy .dxf")
+    ap.add_argument("--control", help="plik punktów dostosowania: nr x y z X Y H")
+    ap.add_argument("--dwg", action="store_true", help="dodatkowo DWG (ODA File Converter)")
+    ap.add_argument("--oda", help="ścieżka do ODAFileConverter.exe")
+    ap.add_argument("--standard", help="własny plik standardu JSON")
+    d = Params()
+    for name in ("voxel", "spot_grid", "bld_min_h", "tin_tol", "dtm_cell"):
+        ap.add_argument("--" + name.replace("_", "-"), type=float, default=getattr(d, name))
+    ap.add_argument("--scale", type=int, default=d.scale)
+    a = ap.parse_args(argv)
+
+    p = Params(voxel=a.voxel, spot_grid=a.spot_grid, bld_min_h=a.bld_min_h,
+               tin_tol=a.tin_tol, dtm_cell=a.dtm_cell, scale=a.scale)
+    control = load_control_points(a.control) if a.control else None
+    oda = (a.oda or find_oda()) if a.dwg else None
+
+    def prog(f, msg):
+        print(f"\r[{f:6.1%}] {msg:<60}", end="", file=sys.stderr, flush=True)
+
+    r = run_pipeline(a.las, a.out, p, control, oda, a.standard, progress=prog)
+    print(file=sys.stderr)
+    print(r.report)
+
+
+if __name__ == "__main__":
+    main()
