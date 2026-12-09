@@ -49,7 +49,8 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
                  progress=None, cancel=None) -> Result:
     t0 = time.time()
     pr = _Prog(progress)
-    rep = [f"Plik: {las_path}", f"Parametry: {p.to_dict()}", ""]
+    rep = [f"Plik: {las_path}",
+           "Parametry: " + ", ".join(f"{k}={v}" for k, v in p.to_dict().items()), ""]
 
     def check():
         if cancel is not None and cancel.is_set():

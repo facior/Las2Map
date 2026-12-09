@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QDoubleSpinBox, QFileDialog, QFormL
                                QPlainTextEdit, QProgressBar, QPushButton, QSpinBox,
                                QSplitter, QVBoxLayout, QWidget)
 
-from ..core.dwg import find_oda, ODA_URL
+from ..core.dwg import find_oda
 from ..core.params import Params
 from ..core.pipeline import run_pipeline
 from ..core.reader import Cancelled
@@ -268,8 +268,6 @@ class MainWindow(QMainWindow):
         self.bar.setValue(1000)
         self.lbl.setText(f"Gotowe: {r.n_spots} pikiet, {r.n_buildings} budynków.")
         self.report.setPlainText(r.report)
-        if not r.dwg and not self.ed_oda.text().strip():
-            self.report.appendPlainText(f"\nAby zapisywać też DWG, zainstaluj ODA File Converter: {ODA_URL}")
         self.show_preview(r.preview)
 
     # --- podgląd -----------------------------------------------------------
