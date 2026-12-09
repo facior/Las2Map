@@ -11,7 +11,7 @@ from .reader import read_thinned, Cancelled
 from .transform import ControlPoint, IDENTITY, fit_transform
 from .ground import classify_ground, build_dtm, Grid
 from .spots import make_spots, obstacles
-from .buildings import extract_buildings
+from .buildings import building_storeys, extract_buildings
 from .features import detect_features
 from .dxf_out import load_standard, write_dxf
 from .dwg import dxf_to_dwg, ODA_URL
@@ -100,7 +100,10 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
 
     pr.stage(4); check()
     blds = extract_buildings(xyz, g, dtm, p)
-    rep.append(f"Budynki (do weryfikacji): {len(blds)}")
+    std = load_standard(std_path)
+    storeys = building_storeys(xyz, g, dtm, blds, std["budynek"].get("storey_height_m", 3.0))
+    rep.append(f"Budynki (do weryfikacji): {len(blds)}"
+               + (f"; kondygnacje (szacunek z wysokości): {storeys}" if blds else ""))
 
     pr.stage(5); check()
     obs = obstacles(xyz, g, dtm)
@@ -126,8 +129,8 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
 
     pr.stage(7); check()
     os.makedirs(os.path.dirname(os.path.abspath(out_dxf)), exist_ok=True)
-    std = load_standard(std_path)
-    write_dxf(out_dxf, spots, blds, std, p.scale, feats)
+    write_dxf(out_dxf, spots, blds, std, p.scale, feats, storeys=storeys,
+              meta={"source": os.path.basename(las_path)})
     files = {"dxf": out_dxf}
     rep.append(f"DXF: {out_dxf}")
     dwg = None

@@ -47,11 +47,11 @@ def test_render_map(tmp_path, ext):
     data = out.read_bytes()
     assert data[:4] == (b"%PDF" if ext == "pdf" else b"\x89PNG")
     if ext == "pdf":
-        # mała mapa (ok. 45 m = 9 cm w 1:500) -> najmniej A4 poziomo
+        # mała mapa -> najmniej A4 poziomo; ramka i objaśnienia mieszczą się na arkuszu
         import re
         mb = [float(v) for v in re.search(rb"/MediaBox \[([^\]]+)\]", data).group(1).split()]
         width_cm = (mb[2] - mb[0]) / 72 * 2.54
-        assert abs(width_cm - 29.7) < 0.2
+        assert 29.6 < width_cm < 50
 
 
 def test_render_big_map_keeps_scale(tmp_path):
@@ -64,4 +64,17 @@ def test_render_big_map_keeps_scale(tmp_path):
     render_map(str(dxf), str(out), 500)
     mb = [float(v) for v in re.search(rb"/MediaBox \[([^\]]+)\]", out.read_bytes()).group(1).split()]
     width_cm = (mb[2] - mb[0]) / 72 * 2.54
-    assert 80 < width_cm < 90
+    # 400 m danych = 80 cm + ramka zaokrąglona do 10 cm + objaśnienia z prawej
+    assert 85 < width_cm < 130
+
+
+def test_godlo_500():
+    from lasmap.core.sheet import godlo_500, sheets_500
+    # lewy górny róg arkusza 1:10 000 6.199.0 -> pierwsze arkusze w każdym podziale
+    assert godlo_500(5_919_999.0, 6_332_001.0) == "6.199.0.01.1.1"
+    # prawy dolny róg -> ostatnie
+    assert godlo_500(5_915_001.0, 6_339_999.0) == "6.199.0.25.4.4"
+    # arkusz 1:500 = 250 m (X) x 400 m (Y): sąsiad na wschód ma numer 2
+    assert godlo_500(5_919_900.0, 6_332_500.0) == "6.199.0.01.1.2"
+    assert godlo_500(10.0, 20.0) is None
+    assert len(sheets_500(5_919_800, 6_332_100, 5_919_900, 6_332_700)) == 2

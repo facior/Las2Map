@@ -1,54 +1,82 @@
 {
-  "_uwaga": "Nazwy warstw i znaki do zweryfikowania z załącznikami rozporządzenia w sprawie BDOT500 i mapy zasadniczej (2021). Wysokości/rozmiary w mm na rysunku; przeliczane wg skali.",
+  "_uwaga": "Znaki wg załącznika nr 4 do rozporządzenia MRPiT z 23.07.2021 w sprawie BDOT500 i mapy zasadniczej (Dz.U. 2021 poz. 1385), zdefiniowane dla skali 1:500. Wymiary i grubości linii w mm na rysunku, kolory RGB. Przy innej skali znaki są pomniejszane o 25%, a linie 0,5 -> 0,35 i 0,35 -> 0,25 mm.",
   "pikieta": {
-    "layer": "PIKIETY",
-    "color": 7,
-    "block": "PIKIETA",
-    "dot_diameter_mm": 0.6,
-    "text_layer": "PIKIETY_OPIS",
-    "text_color": 7,
+    "_kod": "OTRN pikieta naturalna",
+    "layer": "OTRN_pikieta",
+    "rgb": [0, 0, 0],
+    "block": "OTRN",
+    "dot_diameter_mm": 0.18,
+    "text_layer": "OTRN_pikieta_opis",
     "text_height_mm": 1.5,
-    "text_offset_mm": 1.0,
+    "text_offset_mm": 0.5,
     "decimals": 2
   },
   "budynek": {
-    "layer": "BUBD",
-    "color": 1,
-    "lineweight": 35,
-    "note_layer": "DO_WERYFIKACJI",
-    "note_color": 6,
-    "note_text": "do weryfikacji",
-    "note_height_mm": 1.5
+    "_kod": "OTBU budynek",
+    "layer": "OTBU_budynek",
+    "rgb": [0, 0, 0],
+    "line_mm": 0.5,
+    "text_layer": "OTBU_budynek_opis",
+    "text_height_mm": 2.0,
+    "_opis": "rodzaj budynku + numer najwyższej kondygnacji nadziemnej, np. m3; rodzaju nie da się odczytać z chmury, więc w jego miejscu jest znak zapytania",
+    "function_unknown": "?",
+    "storey_height_m": 3.0
   },
   "sciana": {
-    "layer": "SCIANY_DO_WERYFIKACJI",
-    "color": 1
+    "_kod": "kontur budynku bez zamkniętego obrysu (do domknięcia przez geodetę)",
+    "layer": "OTBU_kontur_otwarty",
+    "rgb": [0, 0, 0],
+    "line_mm": 0.5
   },
   "drzewo": {
-    "layer": "DRZEWA",
-    "color": 3,
-    "block": "DRZEWO",
-    "diameter_mm": 2.0
+    "_kod": "OTZL drzewo liściaste (rodzaju drzewa nie rozpoznajemy)",
+    "layer": "OTZL_drzewo",
+    "rgb": [0, 128, 0],
+    "line_mm": 0.18,
+    "block": "OTZL"
   },
   "slup": {
-    "layer": "SLUPY",
-    "color": 7,
-    "block": "SLUP",
+    "_kod": "SUPP słup przewodów napowietrznych",
+    "layer": "SUPP_slup",
+    "rgb": [0, 0, 0],
+    "line_mm": 0.18,
+    "block": "SUPP",
     "diameter_mm": 1.0
   },
   "ogrodzenie": {
-    "layer": "OGRODZENIA",
-    "color": 4
+    "_kod": "OTOO ogrodzenie trwałe",
+    "layer": "OTOO_ogrodzenie",
+    "rgb": [0, 0, 0],
+    "line_mm": 0.35,
+    "block": "OTOO_KROPKA",
+    "dot_mm": 0.7,
+    "dot_spacing_mm": 15.0
   },
   "kraweznik": {
-    "layer": "KRAWEZNIKI",
-    "color": 8
+    "_kod": "OTKK krawężnik",
+    "layer": "OTKK_kraweznik",
+    "rgb": [0, 0, 0],
+    "line_mm": 0.25
   },
   "skarpa": {
-    "layer": "SKARPY",
-    "color": 3,
-    "hachure_layer": "SKARPY_KRESKI",
-    "hachure_color": 3
+    "_kod": "OTRK skarpa nieumocniona",
+    "layer": "OTRK_skarpa",
+    "hachure_layer": "OTRK_skarpa_kreski",
+    "rgb": [0, 0, 0],
+    "line_mm": 0.18,
+    "dash_mm": [2.0, 1.0]
+  },
+  "ramka": {
+    "enabled": true,
+    "layer": "RAMKA",
+    "grid_layer": "RAMKA_siatka",
+    "text_layer": "RAMKA_opis",
+    "legend_layer": "LEGENDA",
+    "line_mm": 0.5,
+    "grid_mm": 100.0,
+    "cross_mm": 10.0,
+    "text_height_mm": 2.0,
+    "title_height_mm": 3.0
   },
   "text_style": {
     "name": "MAPA",

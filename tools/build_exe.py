@@ -10,10 +10,12 @@ from lasmap import __version__  # noqa: E402
 
 
 def main():
+    # opcjonalnie inny folder wyjściowy (gdy stara wersja z dist/ jest uruchomiona)
+    dist = ROOT / (sys.argv[1] if len(sys.argv) > 1 else "dist")
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
-                    "--distpath", str(ROOT / "dist"), "--workpath", str(ROOT / "build"),
+                    "--distpath", str(dist), "--workpath", str(ROOT / "build"),
                     str(ROOT / "tools" / "lasmap.spec")], check=True)
-    out = ROOT / "dist" / "LasMap"
+    out = dist / "LasMap"
     shutil.copy2(ROOT / "lasmap" / "standard_mapa_zasadnicza.json", out)
     shutil.copy2(ROOT / "README.md", out / "README.md")
     (out / "CZYTAJ.txt").write_text(
@@ -22,10 +24,10 @@ def main():
         "Wiersz poleceń: lasmap-cli.exe chmura.las -o mapa.dxf\n"
         "Nazwy warstw: standard_mapa_zasadnicza.json (edytowalny).\n"
         "Zapis DWG: zainstaluj darmowy ODA File Converter.\n"
-        "Instrukcja: README.md. Błędy programu zapisują się w %LOCALAPPDATA%\LasMap\blad.log\n",
+        "Instrukcja: README.md. Błędy programu zapisują się w %LOCALAPPDATA%\\LasMap\\blad.log\n",
         encoding="utf-8")
-    z = shutil.make_archive(str(ROOT / "dist" / f"LasMap-{__version__}"), "zip",
-                            ROOT / "dist", "LasMap")
+    z = shutil.make_archive(str(dist / f"LasMap-{__version__}"), "zip",
+                            dist, "LasMap")
     print(z)
 
 

@@ -422,8 +422,12 @@ def detect_slopes(dtm: Grid, zone, p: Params, scale: int):
         top = _runs(ring, cls, 1)
         bottom = _runs(ring, cls, -1)
         hach = []
+        # rozporządzenie: odstęp kresek = połowa średniej szerokości zbocza
+        # (szerokość ~ pole / długość górnej krawędzi); slope_hachure_mm to minimum
+        top_len = sum(ln.length for ln in top)
+        step = max(spacing, poly.area / top_len / 2) if top_len > 0 else spacing
         for i, ln in enumerate(top):
-            for j, d in enumerate(np.arange(spacing / 2, ln.length, spacing)):
+            for j, d in enumerate(np.arange(step / 2, ln.length, step)):
                 s = np.array(ln.interpolate(d).coords[0])
                 h = _trace_down(s, gx, gy, dtm, poly, cell)
                 if h is None:

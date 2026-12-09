@@ -19,7 +19,7 @@ atrybutów budynków itp. z chmury nie da się odczytać.
 
 ## Wersja exe (bez instalowania Pythona)
 
-Rozpakuj `LasMap-0.3.0.zip` w dowolnym miejscu i uruchom `LasMap\LasMap.exe`.
+Rozpakuj `LasMap-0.4.0.zip` w dowolnym miejscu i uruchom `LasMap\LasMap.exe`.
 W tym samym folderze jest `lasmap-cli.exe` (wiersz poleceń, te same opcje co niżej)
 i `standard_mapa_zasadnicza.json` — nazwy warstw zmienia się w nim, program używa
 pliku leżącego obok exe. Nieoczekiwane błędy zapisują się w
@@ -112,24 +112,41 @@ wyglądają na układ lokalny).
 
 ## Warstwy i znaki
 
-Nazwy warstw, kolory, rozmiary tekstów i znaków są w
-`lasmap/standard_mapa_zasadnicza.json` — można je zmienić bez programowania.
-**Domyślne nazwy warstw wymagają sprawdzenia** z załącznikami rozporządzenia w sprawie
-BDOT500 i mapy zasadniczej oraz z tym, czego oczekuje Wasz program (C-Geo, EWMAPA…).
+Znaki, kolory i grubości linii są wg **załącznika nr 4 do rozporządzenia MRPiT z 23 lipca
+2021 r. w sprawie BDOT500 i mapy zasadniczej (Dz.U. 2021 poz. 1385)**, zdefiniowane dla
+skali 1:500. W innych skalach znaki są pomniejszane o 25%, a linie 0,5 → 0,35 mm
+i 0,35 → 0,25 mm, jak każe rozporządzenie. Wszystko jest w
+`lasmap/standard_mapa_zasadnicza.json` i można to zmienić bez programowania (np. nazwy
+warstw pod C-Geo czy EWMAPA).
 
-| Obiekt | Warstwa | Zawartość |
+| Obiekt (kod) | Warstwa | Znak |
 |---|---|---|
-| Pikieta | `PIKIETY` | blok `PIKIETA` z wysokością w Z |
-| Opis pikiety | `PIKIETY_OPIS` | tekst, 2 miejsca po przecinku |
-| Budynek | `BUBD` | zamknięta polilinia |
-| Uwagi | `DO_WERYFIKACJI` | napis „do weryfikacji” w budynku |
-| Ściana budynku | `SCIANY_DO_WERYFIKACJI` | linia u podstawy elewacji widzianej tylko z jednej strony (budynek bez zamkniętego obrysu) |
-| Drzewo | `DRZEWA` | blok `DRZEWO` (okrąg 2 mm) w miejscu pnia |
-| Słup | `SLUPY` | blok `SLUP` (kropka 1 mm) |
-| Ogrodzenie | `OGRODZENIA` | polilinia |
-| Krawężnik | `KRAWEZNIKI` | polilinia w miejscu uskoku |
-| Skarpa | `SKARPY` | górna i dolna krawędź (polilinie) |
-| Kreski skarpy | `SKARPY_KRESKI` | od górnej krawędzi w dół spadku, co 2 mm na rysunku |
+| Pikieta naturalna (OTRN) | `OTRN_pikieta`, opis `OTRN_pikieta_opis` | kropka 0,18 mm, wysokość w Z; opis 1,5 mm, 2 miejsca po przecinku |
+| Budynek (OTBU) | `OTBU_budynek`, opis `OTBU_budynek_opis` | obrys 0,5 mm; opis 2,0 mm: rodzaj budynku + numer najwyższej kondygnacji nadziemnej |
+| Kontur budynku bez zamkniętego obrysu | `OTBU_kontur_otwarty` | linia 0,5 mm u podstawy elewacji — do domknięcia |
+| Drzewo liściaste (OTZL) | `OTZL_drzewo` | znak „listków” w kolorze RGB 0,128,0, linia 0,18 mm |
+| Słup przewodów napowietrznych (SUPP) | `SUPP_slup` | okrąg 1,0 mm, 0,18 mm |
+| Ogrodzenie trwałe (OTOO) | `OTOO_ogrodzenie` | linia 0,35 mm, kropki 0,7 mm na końcach i co 15 mm |
+| Krawężnik (OTKK) | `OTKK_kraweznik` | linia 0,25 mm |
+| Skarpa nieumocniona (OTRK) | `OTRK_skarpa`, kreski `OTRK_skarpa_kreski` | krawędzie kreskowane 2,0/1,0 mm; kreski co połowę średniej szerokości zbocza, na przemian długie i krótkie (do połowy) |
+
+**Ramka i opisy.** Treść jest w ramce z krzyżami siatki kwadratów co 10 cm na papierze
+(50 m w 1:500) i opisem współrzędnych na brzegach. Nad ramką: skala i godło arkusza 1:500
+(lub kilku arkuszy, które obszar przecina), pod ramką: układ współrzędnych i źródło danych,
+z prawej: objaśnienia znaków, które wystąpiły na mapie. Godło liczy się wg § 19
+rozporządzenia RM z 15.10.2012 (Dz.U. 2012 poz. 1247): arkusz 1:500 ma 250 m (X) na
+400 m (Y), np. `6.199.26.08.1.1`. Bez punktów dostosowania (układ lokalny) godła nie ma.
+Rozporządzenie nie określa wyglądu ramki ani krzyży — to przyjęta tu konwencja
+(warstwy `RAMKA`, `RAMKA_siatka`, `RAMKA_opis`, `LEGENDA`); wyłącza się ją w standardzie
+(`"ramka": {"enabled": false}`).
+
+**Czego nie da się odczytać z chmury** (geodeta uzupełnia w CAD):
+- rodzaj budynku (litera w opisie, np. „m” mieszkalny) — w jego miejscu jest „?”;
+  liczba kondygnacji to szacunek z wysokości dachu (3 m na kondygnację);
+- rodzaj drzewa (liściaste/iglaste) — wszystkie jako liściaste;
+- rodzaj słupa (oświetleniowy, energetyczny…) — wszystkie jako słup przewodów;
+- pikieta sztuczna/naturalna (nawierzchnia) — wszystkie jako naturalne;
+- działki, adresy, uzbrojenie podziemne.
 
 Starsze własne pliki standardu bez nowych sekcji działają — brakujące sekcje biorą się
 z pliku domyślnego.

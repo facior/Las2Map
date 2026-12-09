@@ -58,7 +58,7 @@ def write_geojson(path: str, spots, buildings, features, std: dict) -> None:
         add("Point", [float(Y), float(X), float(H)], sp["layer"], "pikieta", H=round(float(H), 2))
     for poly in buildings:
         ring = [[float(y), float(x)] for x, y in np.asarray(poly.exterior.coords)]
-        add("Polygon", [ring], std["budynek"]["layer"], "budynek", uwaga="do weryfikacji")
+        add("Polygon", [ring], std["budynek"]["layer"], "budynek")
     ys = [Y for _, Y, _ in spots]
     if features is not None:
         for X, Y, H, r in features.trees:
@@ -100,7 +100,8 @@ def render_map(dxf_path: str, path: str, scale: int, title: str = "") -> None:
     import ezdxf
     from ezdxf import bbox
     from ezdxf.addons.drawing import Frontend, RenderContext
-    from ezdxf.addons.drawing.config import BackgroundPolicy, Configuration
+    from ezdxf.addons.drawing.config import (BackgroundPolicy, Configuration,
+                                            LineweightPolicy)
     from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
 
     doc = ezdxf.readfile(dxf_path)
@@ -109,39 +110,28 @@ def render_map(dxf_path: str, path: str, scale: int, title: str = "") -> None:
     if not ext.has_data:
         raise ValueError("Mapa jest pusta — nie ma czego zapisać do " + path)
     (x0, y0, _), (x1, y1, _) = ext.extmin, ext.extmax
-    pad = max(x1 - x0, y1 - y0) * 0.02 + 1.0
+    # ramka, siatka i opisy pozaramkowe są w samym DXF; tu tylko margines papieru
+    pad = 5.0 * scale / 1000.0
     x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
     w_m, h_m = x1 - x0, y1 - y0
-    margin, title_h = 0.015, 0.012            # [m na papierze]
+    margin = 0.010                            # [m na papierze]
     map_w, map_h = w_m / scale, h_m / scale
     # co najmniej arkusz A4 poziomo — mała mapa leży na środku, nadal w skali
     paper_w = max(map_w + 2 * margin, 0.297)
-    paper_h = max(map_h + 2 * margin + title_h, 0.210)
+    paper_h = max(map_h + 2 * margin, 0.210)
     left = (paper_w - map_w) / 2
-    bottom = margin + title_h + (paper_h - map_h - 2 * margin - title_h) / 2
+    bottom = (paper_h - map_h) / 2
     inch = 0.0254
     fig = plt.figure(figsize=(paper_w / inch, paper_h / inch))
     ax = fig.add_axes([left / paper_w, bottom / paper_h, map_w / paper_w, map_h / paper_h])
-    cfg = Configuration(background_policy=BackgroundPolicy.WHITE)
+    cfg = Configuration(background_policy=BackgroundPolicy.WHITE,
+                        lineweight_policy=LineweightPolicy.ABSOLUTE)
     Frontend(RenderContext(doc), MatplotlibBackend(ax), config=cfg).draw_layout(
         msp, finalize=False)
     ax.set_xlim(x0, x1)
     ax.set_ylim(y0, y1)
     ax.set_aspect("equal")
-    ax.set_xticks([])
-    ax.set_yticks([])
-    from matplotlib.patches import Rectangle
-    ax.add_patch(Rectangle((x0, y0), w_m, h_m, fill=False, lw=1.0, color="black"))  # ramka
-    epsg = None
-    try:
-        epsg = pl2000_epsg(np.array([x0, x1]))
-    except Exception:  # noqa: BLE001 — sam opis, nie wpływa na rysunek
-        pass
-    crs = f"PL-2000 (EPSG:{epsg})" if epsg else "układ lokalny skanera"
-    fig.text(margin / paper_w, margin * 0.6 / paper_h,
-             f"{title}   |   szkic mapy zasadniczej — do weryfikacji   |   skala 1:{scale}"
-             f"   |   {crs}   |   {date.today():%Y-%m-%d}   |   LasMap",
-             fontsize=7, va="bottom", ha="left")
+    ax.axis("off")
     if path.lower().endswith(".png"):
         dpi = min(200, MAX_PX / max(fig.get_size_inches()))
         fig.savefig(path, dpi=dpi, facecolor="white")

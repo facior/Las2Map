@@ -22,10 +22,16 @@ def test_end_to_end_polish_path(tmp_path, synth_xyz):
     assert r.n_buildings == 1 and r.n_spots >= 30
     assert "m0" in r.report and (d / "wynik" / "mapa_raport.txt").exists()
     msp = ezdxf.readfile(str(out)).modelspace()
-    ins = msp.query("INSERT")
+    ins = msp.query('INSERT[layer=="OTRN_pikieta"]')
+    assert len(ins) >= 30
     assert all(6_500_000 <= e.dxf.insert.x <= 6_500_060 for e in ins)
     assert all(5_500_000 <= e.dxf.insert.y <= 5_500_060 for e in ins)
     assert all(99 < e.dxf.insert.z < 102 for e in ins)
+    # opis budynku: ? + szacowana liczba kondygnacji
+    labels = [t.dxf.text for t in msp.query('TEXT[layer=="OTBU_budynek_opis"]')]
+    assert len(labels) == 1 and labels[0].startswith("?")
+    # współrzędne PL-2000 -> godło arkusza w opisie pozaramkowym
+    assert any("Godło" in t.dxf.text for t in msp.query('TEXT[layer=="RAMKA_opis"]'))
 
 
 def test_local_warning_without_control(tmp_path, synth_las):

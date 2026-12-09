@@ -214,3 +214,33 @@ def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
         back = _rot(np.asarray(poly.exterior.coords), theta) + c
         out.append(Polygon(back))
     return out
+
+
+def building_storeys(xyz: np.ndarray, is_ground: np.ndarray, dtm, buildings,
+                     storey_h: float = 3.0) -> list[int]:
+    """Szacunkowa liczba kondygnacji nadziemnych: wysokość dachu (90. percentyl punktów
+    nad obrysem) ponad teren wokół budynku, podzielona przez wysokość kondygnacji.
+    Dach spadzisty podnosi wynik, więc odejmujemy pół kondygnacji przed zaokrągleniem."""
+    import shapely
+    out = []
+    nong = ~is_ground
+    for poly in buildings:
+        x0, y0, x1, y1 = poly.bounds
+        sel = nong & (xyz[:, 0] >= x0) & (xyz[:, 0] <= x1) & (xyz[:, 1] >= y0) & (xyz[:, 1] <= y1)
+        pts = xyz[sel]
+        inner = poly.buffer(-0.5)
+        if len(pts) and not inner.is_empty:
+            pts = pts[shapely.contains_xy(inner, pts[:, 0], pts[:, 1])]
+        ring = np.asarray(poly.buffer(1.5).exterior.coords)
+        gs = dtm.sample(ring[:, 0], ring[:, 1])
+        ground = np.nanmedian(gs) if np.isfinite(gs).any() else np.nan
+        if not np.isfinite(ground) and len(pts):
+            # brak terenu wokół (skan z wnętrza) — poziom posadzki z najniższych punktów
+            allb = xyz[(xyz[:, 0] >= x0) & (xyz[:, 0] <= x1) & (xyz[:, 1] >= y0) & (xyz[:, 1] <= y1)]
+            ground = np.percentile(allb[:, 2], 2)
+        if len(pts) < 20 or not np.isfinite(ground):
+            out.append(0)                      # 0 = nie wiadomo
+            continue
+        h = np.percentile(pts[:, 2], 90) - ground
+        out.append(max(1, int(round(h / storey_h - 0.5))) if h > 2.0 else 1)
+    return out

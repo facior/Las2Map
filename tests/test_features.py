@@ -75,14 +75,19 @@ def test_dxf_layers_for_features(tmp_path, scene):
     doc = ezdxf.readfile(str(out))
     msp = doc.modelspace()
     n = lambda layer: len(msp.query(f'*[layer=="{layer}"]'))
-    assert n("DRZEWA") == 1 and n("SLUPY") == 1
-    assert n("OGRODZENIA") >= 1 and n("KRAWEZNIKI") >= 1
-    assert n("SKARPY") >= 2 and n("SKARPY_KRESKI") > 20
-    ins = msp.query('INSERT[layer=="DRZEWA"]')[0]
+    assert n("OTZL_drzewo") == 1 and n("SUPP_slup") == 1
+    assert n("OTOO_ogrodzenie") >= 3 and n("OTKK_kraweznik") >= 1  # linia + kropki
+    assert n("OTRK_skarpa") >= 2 and n("OTRK_skarpa_kreski") >= 4
+    ins = msp.query('INSERT[layer=="OTZL_drzewo"]')[0]
     # DXF: x = wschód (c1), y = północ (c0)
     assert abs(ins.dxf.insert.x - f.trees[0, 1]) < 1e-6
     assert abs(ins.dxf.insert.y - f.trees[0, 0]) < 1e-6
     assert not doc.audit().has_errors
+    # znaki wg rozporządzenia: grubości linii i kolor drzew
+    assert doc.layers.get("OTOO_ogrodzenie").dxf.lineweight == 35
+    assert doc.layers.get("OTKK_kraweznik").dxf.lineweight == 25
+    assert doc.layers.get("OTZL_drzewo").rgb == (0, 128, 0)
+    assert len(msp.query('*[layer=="RAMKA"]')) == 1 and len(msp.query('*[layer=="LEGENDA"]')) > 5
 
 
 def test_old_standard_file_still_works(tmp_path):
@@ -93,8 +98,8 @@ def test_old_standard_file_still_works(tmp_path):
     p.write_text(json.dumps(old), encoding="utf-8")
     std = load_standard(str(p))
     assert std["budynek"]["layer"] == "MOJE_BUD"
-    assert std["budynek"]["color"] == 1          # reszta z domyślnego
-    assert std["drzewo"]["layer"] == "DRZEWA"
+    assert std["budynek"]["line_mm"] == 0.5       # reszta z domyślnego
+    assert std["drzewo"]["layer"] == "OTZL_drzewo"
 
 
 def test_no_tree_from_building_next_to_post():
