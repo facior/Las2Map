@@ -23,7 +23,7 @@ Rozpakuj `LasMap-0.2.0.zip` w dowolnym miejscu i uruchom `LasMap\LasMap.exe`.
 W tym samym folderze jest `lasmap-cli.exe` (wiersz poleceń, te same opcje co niżej)
 i `standard_mapa_zasadnicza.json` — nazwy warstw zmienia się w nim, program używa
 pliku leżącego obok exe. Nieoczekiwane błędy zapisują się w
-`%LOCALAPPDATA%\LasMaplad.log`.
+`%LOCALAPPDATA%\LasMap\blad.log`.
 
 Budowa paczki (dla programisty): `python tools/build_exe.py` → `dist/LasMap-<wersja>.zip`.
 Ikona: `python tools/make_icon.py`.
