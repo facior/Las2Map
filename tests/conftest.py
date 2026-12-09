@@ -11,7 +11,8 @@ def terrain_z(x):
     return 0.02 * x
 
 
-def make_cloud(density=25, building=True, small_obj=False, seed=0):
+def make_cloud(density=25, building=True, small_obj=False, seed=0, tree=False,
+               walls=(0, 1, 2, 3)):
     rng = np.random.default_rng(seed)
     n = int(60 * 60 * density)
     x = rng.uniform(0, 60, n)
@@ -35,7 +36,9 @@ def make_cloud(density=25, building=True, small_obj=False, seed=0):
         wy = np.where(t < w, y0,
              np.where(t < w + d, y0 + (t - w),
              np.where(t < 2 * w + d, y1, y1 - (t - 2 * w - d))))
-        parts.append(np.c_[wx, wy, base + h])
+        side = np.where(t < w, 0, np.where(t < w + d, 1, np.where(t < 2 * w + d, 2, 3)))
+        keep = np.isin(side, walls)
+        parts.append(np.c_[wx, wy, base + h][keep])
         k = int(w * d * density)
         parts.append(np.c_[rng.uniform(x0, x1, k), rng.uniform(y0, y1, k),
                            np.full(k, base + BLD_H)])
@@ -43,6 +46,15 @@ def make_cloud(density=25, building=True, small_obj=False, seed=0):
         k = int(4 * 3 * 4 * density)
         sx, sy = rng.uniform(5, 7, k), rng.uniform(5, 7, k)
         parts.append(np.c_[sx, sy, terrain_z(sx) + rng.uniform(0, 3, k)])
+    if tree:  # pień r=0,2 m do 3 m + kula korony r=3 m na wys. 6 m, w (45, 12)
+        tx, ty = 45.0, 12.0
+        k = int(2 * np.pi * 0.2 * 3 * density * 4)
+        a = rng.uniform(0, 2 * np.pi, k)
+        parts.append(np.c_[tx + 0.2 * np.cos(a), ty + 0.2 * np.sin(a),
+                           terrain_z(tx) + rng.uniform(0, 3, k)])
+        k = int(4 * np.pi * 9 * density)
+        v = rng.normal(size=(k, 3)); v /= np.linalg.norm(v, axis=1)[:, None]
+        parts.append(np.c_[tx + 3 * v[:, 0], ty + 3 * v[:, 1], terrain_z(tx) + 6 + 3 * v[:, 2]])
     return np.vstack(parts)
 
 

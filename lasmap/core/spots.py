@@ -17,14 +17,17 @@ def obstacles(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid) -> np.ndarray:
 
 
 def _tin_points(dtm: Grid, init: np.ndarray, tol: float) -> np.ndarray:
-    """Zachłanne (porcjami) wstawianie punktów NMT o największej odchyłce od TIN."""
+    """Zachłanne (porcjami) wstawianie punktów NMT o największej odchyłce od TIN.
+
+    Wynik posortowany malejąco wg odchyłki w chwili wstawienia — najważniejsze
+    punkty (wierzchołki, dna) mają pierwszeństwo przy kontroli min. odstępu."""
     cx, cy = dtm.centers()
     jj, ii = np.nonzero(dtm.hits)
     if len(jj) == 0:
         return np.empty((0, 3))
     P = np.c_[cx[ii], cy[jj], dtm.z[jj, ii]]
     pts = init.copy()
-    added = []
+    added, errs = [], []
     for _ in range(50):
         try:
             tri = Delaunay(pts[:, :2])
@@ -47,13 +50,18 @@ def _tin_points(dtm: Grid, init: np.ndarray, tol: float) -> np.ndarray:
         first = np.ones(len(order), bool)
         first[1:] = ss[order][1:] != ss[order][:-1]
         new = P[idx[order[first]]]
+        new_err = es[order[first]]
         room = MAX_TIN - sum(len(a) for a in added)
         if room <= 0:
             break
         new = new[:room]
         added.append(new)
+        errs.append(new_err[:room])
         pts = np.vstack([pts, new])
-    return np.vstack(added) if added else np.empty((0, 3))
+    if not added:
+        return np.empty((0, 3))
+    pts_out, e = np.vstack(added), np.concatenate(errs)
+    return pts_out[np.argsort(-e, kind="stable")]
 
 
 def make_spots(dtm: Grid, ground_xyz: np.ndarray, p: Params,

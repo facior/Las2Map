@@ -7,13 +7,14 @@ class Params:
     voxel: float = 0.05          # przerzedzanie [m]
     dtm_cell: float = 0.25       # oczko NMT [m]
     spot_grid: float = 10.0      # oczko siatki pikiet [m]
-    tin_tol: float = 0.10        # tolerancja uproszczenia TIN [m]
-    spot_min_dist: float = 2.0   # min. odstęp pikiet [m]
+    tin_tol: float = 0.25        # tolerancja uproszczenia TIN [m]
+    spot_min_dist: float = 5.0   # min. odstęp pikiet [m]
     bld_min_h: float = 2.0       # min. wysokość nad gruntem dla budynków [m]
     bld_min_area: float = 10.0   # min. pole budynku [m2]
     bld_dp: float = 0.15         # tolerancja Douglasa-Peuckera [m]
     bld_ortho_deg: float = 10.0  # próg przyciągania do kątów prostych [deg]
     bld_rect_min: float = 0.6    # min. prostokątność (pole / pole MBR)
+    bld_wall_min: float = 0.3    # min. część obwodu ze ścianą (odrzuca korony drzew)
     scale: int = 500             # skala rysunku 1:scale
     tf_warn: float = 0.05        # próg ostrzeżenia odchyłki transformacji [m]
     chunk: int = 5_000_000       # punktów na kawałek odczytu

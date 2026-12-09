@@ -6,6 +6,7 @@ domykana morfologicznie i wypełniana, a obrys brany z zewnętrznej granicy.
 import math
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 from shapely.geometry import MultiPoint, Polygon, box
 from shapely.ops import unary_union
 
@@ -138,13 +139,31 @@ def _outline(xy: np.ndarray, p: Params) -> Polygon | None:
     return poly.simplify(p.bld_dp, preserve_topology=True)
 
 
+WALL_BAND = 1.5     # [m] pas wysokości nad progiem budynku sprawdzany na obwodzie
+WALL_STEP = 0.5     # [m] krok próbkowania obwodu
+WALL_RADIUS = 0.5   # [m] promień szukania punktów ściany
+
+
+def wall_coverage(poly: Polygon, low_xy: np.ndarray) -> float:
+    """Jaka część obwodu ma punkty ściany w pasie tuż nad progiem wysokości."""
+    if len(low_xy) == 0:
+        return 0.0
+    ring = poly.exterior
+    n = max(8, int(ring.length / WALL_STEP))
+    samp = np.array([ring.interpolate(i / n, normalized=True).coords[0] for i in range(n)])
+    d, _ = cKDTree(low_xy).query(samp, distance_upper_bound=WALL_RADIUS)
+    return float(np.isfinite(d).mean())
+
+
 def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
                       p: Params) -> list[Polygon]:
     ng = xyz[~is_ground]
     if len(ng) == 0:
         return []
     hag = ng[:, 2] - dtm.sample(ng[:, 0], ng[:, 1])
-    hi = ng[hag >= p.bld_min_h][:, :2]
+    sel = hag >= p.bld_min_h
+    hi = ng[sel][:, :2]
+    hi_low = hag[sel] <= p.bld_min_h + WALL_BAND  # pas tuż nad progiem: ściany, nie korony
     if len(hi) == 0:
         return []
     # 1) wydzielenie składowych na siatce w osiach układu
@@ -163,7 +182,8 @@ def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
     for k in range(1, n + 1):
         if sizes[k] < p.bld_min_area:
             continue
-        pts = hi[plab == k]
+        m = plab == k
+        pts = hi[m]
         if len(pts) < 10:
             continue
         theta = _orientation(pts)
@@ -173,6 +193,9 @@ def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
             continue
         if poly.area / poly.minimum_rotated_rectangle.area < p.bld_rect_min:
             continue
+        low = _rot(hi[m & hi_low] - c, -theta)
+        if wall_coverage(poly, low) < p.bld_wall_min:
+            continue  # brak ścian na obwodzie — najpewniej korona drzewa
         poly = regularize(poly, p.bld_ortho_deg, theta=0.0)
         back = _rot(np.asarray(poly.exterior.coords), theta) + c
         out.append(Polygon(back))

@@ -62,3 +62,15 @@ def test_rotated_building_no_staircase():
     assert len(b) == 1
     assert len(b[0].exterior.coords) - 1 == 4
     assert abs(b[0].area - 120) <= 8
+
+
+def test_tree_rejected_building_kept():
+    b = _run(make_cloud(tree=True))
+    assert len(b) == 1
+    assert b[0].centroid.distance(Polygon([(25, 24), (35, 24), (35, 36), (25, 36)]).centroid) < 1
+
+
+def test_building_seen_from_one_side():
+    # skaner widzi tylko dwie ściany (jedno stanowisko)
+    b = _run(make_cloud(walls=(0, 3)))
+    assert len(b) == 1
