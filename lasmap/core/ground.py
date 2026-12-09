@@ -67,7 +67,7 @@ def _csf(pts: np.ndarray, p: Params) -> np.ndarray:
     if len(pts) < 10:
         return np.ones(len(pts), bool)
     c = CSF.CSF()
-    c.params.bSloopSmooth = False
+    c.params.bSloopSmooth = True  # zachowuje wierzchołki skarp i kopców
     c.params.cloth_resolution = p.csf_cloth
     c.params.rigidness = p.csf_rigid
     c.params.class_threshold = p.csf_thresh
