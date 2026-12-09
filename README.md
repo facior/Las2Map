@@ -19,7 +19,7 @@ atrybutów budynków itp. z chmury nie da się odczytać.
 
 ## Wersja exe (bez instalowania Pythona)
 
-Rozpakuj `LasMap-0.2.0.zip` w dowolnym miejscu i uruchom `LasMap\LasMap.exe`.
+Rozpakuj `LasMap-0.3.0.zip` w dowolnym miejscu i uruchom `LasMap\LasMap.exe`.
 W tym samym folderze jest `lasmap-cli.exe` (wiersz poleceń, te same opcje co niżej)
 i `standard_mapa_zasadnicza.json` — nazwy warstw zmienia się w nim, program używa
 pliku leżącego obok exe. Nieoczekiwane błędy zapisują się w
@@ -47,6 +47,21 @@ do kilkudziesięciu sekundach w zakładce **Chmura (układ lokalny)** pojawi si�
 Po zakończeniu w zakładce **Wynik** pojawi się podgląd (cieniowany teren, pikiety,
 budynki), a po lewej raport.
 
+**Formaty zapisu** (ramka „Zapisz mapę jako”; DXF powstaje zawsze, pozostałe z niego):
+
+| Format | Plik | Do czego |
+|---|---|---|
+| DXF | `mapa.dxf` | CAD, C-Geo, EWMAPA |
+| DWG | `mapa.dwg` | AutoCAD — wymaga darmowego ODA File Converter |
+| PDF | `mapa.pdf` | wydruk w skali mapy (min. arkusz A4), ramka i opis: plik, skala, układ, data |
+| PNG | `mapa.png` | obraz mapy (jak PDF) |
+| GeoJSON | `mapa.geojson` | QGIS / GIS; w PL-2000 z kodem EPSG strefy (2176–2179) |
+| TXT | `mapa_pikiety.txt` | pikiety `nr X Y H`, do importu w programach geodezyjnych |
+
+Po zakończeniu zakładka **Mapa** pokazuje zapisany plik DXF tak, jak wygląda w programie
+CAD (kółko myszy — przybliżenie, przeciąganie — przesuwanie, **Cała mapa** — widok
+całości). **Pokaż pliki** otwiera Eksplorator z zaznaczonym plikiem mapy.
+
 **Wskazywanie punktów dostosowania w oknie:**
 
 1. Kliknij **Wskaż na podglądzie** (kursor zmienia się w krzyżyk).
@@ -69,6 +84,7 @@ lokalne odczytane np. w CloudCompare.
 python -m lasmap "D:\pomiary\chmura.las" -o "D:\pomiary\mapa.dxf" --control punkty.txt --dwg
 ```
 
+Formaty: `--format pdf,png,geojson,txt` (DXF zawsze; `dwg` albo `--dwg` — DWG).
 Opcje: `--voxel 0.05` (przerzedzenie), `--spot-grid 10` (oczko pikiet), `--tin-tol 0.25`
 (dokładność pikiet charakterystycznych), `--bld-min-h 2` (min. wysokość budynku),
 `--scale 500`, `--oda ŚCIEŻKA`, `--standard własny.json`.

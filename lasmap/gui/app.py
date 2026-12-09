@@ -7,8 +7,8 @@ import traceback
 
 import numpy as np
 from scipy import ndimage
-from PySide6.QtCore import QObject, QSettings, QThread, Qt, Signal
-from PySide6.QtGui import (QBrush, QColor, QIcon, QImage, QPainterPath, QPen, QPixmap,
+from PySide6.QtCore import QObject, QSettings, QThread, Qt, QUrl, Signal
+from PySide6.QtGui import (QBrush, QColor, QDesktopServices, QIcon, QImage, QPainterPath, QPen, QPixmap,
                            QPolygonF, QPainter)
 from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtWidgets import (QApplication, QDoubleSpinBox, QFileDialog, QFormLayout,
@@ -16,16 +16,22 @@ from PySide6.QtWidgets import (QApplication, QDoubleSpinBox, QFileDialog, QFormL
                                QGraphicsView, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QSpinBox,
-                               QSplitter, QTabWidget, QVBoxLayout, QWidget)
+                               QSplitter, QTabWidget, QVBoxLayout, QWidget, QCheckBox,
+                               QGridLayout, QScrollArea, QFrame)
 
 from .. import __version__
 from ..core.dwg import find_oda
 from ..core.params import Params
 from ..core.pipeline import run_pipeline
 from ..core.reader import Cancelled
+from ..core.export import FORMATS
 from ..core.overview import build_overview, sample_points
 from ..core.transform import load_control_points, save_control_points
 from .control import ControlTable, PickView
+from ezdxf.addons.drawing import Frontend, RenderContext
+from ezdxf.addons.drawing.config import BackgroundPolicy, Configuration
+from ezdxf.addons.drawing.pyqt import PyQtBackend
+from ezdxf.addons.drawing.qtviewer import CADGraphicsView
 
 
 class Worker(QObject):
@@ -44,7 +50,7 @@ class Worker(QObject):
             r = run_pipeline(a["las"], a["out"], a["params"], a["control"] or None,
                              a["oda"] or None,
                              progress=lambda f, m: self.progress.emit(f, m),
-                             cancel=self.cancel)
+                             cancel=self.cancel, formats=a["formats"])
             self.finished.emit(r)
         except Cancelled:
             self.failed.emit("Przerwano.")
@@ -133,7 +139,7 @@ class MainWindow(QMainWindow):
         files = QGroupBox("Pliki")
         ff = QFormLayout(files)
         ff.addRow("Chmura LAS/LAZ:", _path_row(self.ed_las, self.pick_las))
-        ff.addRow("Wynik DXF:", _path_row(self.ed_out, self.pick_out))
+        ff.addRow("Plik wynikowy:", _path_row(self.ed_out, self.pick_out))
         ff.addRow("ODA File Converter:", _path_row(self.ed_oda, self.pick_oda))
 
         self.ed_las.editingFinished.connect(self.load_overview)
@@ -186,16 +192,35 @@ class MainWindow(QMainWindow):
         self.report = QPlainTextEdit()
         self.report.setReadOnly(True)
 
-        left = QWidget()
-        lv = QVBoxLayout(left)
+        # formaty zapisu: DXF zawsze, reszta do wyboru
+        fmt_box = QGroupBox("Zapisz mapę jako")
+        fg = QGridLayout(fmt_box)
+        self.cb_fmt = {}
+        for i, (key, (_, desc)) in enumerate(FORMATS.items()):
+            cb = QCheckBox(desc)
+            if key == "dxf":
+                cb.setChecked(True)
+                cb.setEnabled(False)     # z DXF powstają pozostałe
+            self.cb_fmt[key] = cb
+            fg.addWidget(cb, i // 2, i % 2)
+
+        left_in = QWidget()
+        lv = QVBoxLayout(left_in)
         lv.addWidget(files)
+        lv.addWidget(fmt_box)
         lv.addWidget(ctrl)
         lv.addWidget(par)
         lv.addLayout(btns)
         lv.addWidget(self.bar)
         lv.addWidget(self.lbl)
         lv.addWidget(QLabel("Raport:"))
+        self.report.setMinimumHeight(140)
         lv.addWidget(self.report, 1)
+        left = QScrollArea()          # na mniejszych ekranach panel się przewija
+        left.setWidget(left_in)
+        left.setWidgetResizable(True)
+        left.setFrameShape(QFrame.NoFrame)
+        left.setMinimumWidth(500)
 
         self.cscene = QGraphicsScene()
         self.cview = PickView(self.cscene)
@@ -217,7 +242,32 @@ class MainWindow(QMainWindow):
             for k, c in LEGEND.items()))
         leg.setContentsMargins(8, 4, 8, 6)
         rv.addWidget(leg)
-        self.tabs.addTab(res, "Wynik")
+        self.tabs.addTab(res, "Teren i obiekty")
+
+        # zakładka „Mapa”: zapisany DXF narysowany tak, jak w programie CAD
+        self.mview = CADGraphicsView(loading_overlay=False)
+        self.mview.setBackgroundBrush(QColor("white"))
+        mtab = QWidget()
+        mv = QVBoxLayout(mtab)
+        mv.setContentsMargins(0, 0, 0, 0)
+        mv.addWidget(self.mview, 1)
+        mb = QHBoxLayout()
+        mb.setContentsMargins(8, 4, 8, 6)
+        self.lbl_map = QLabel("Mapa pojawi się tu po kliknięciu „Generuj”. "
+                              "Kółko myszy — przybliżenie, przeciąganie — przesuwanie.")
+        self.btn_fit = QPushButton("Cała mapa")
+        self.btn_fit.clicked.connect(self.mview.fit_to_scene)
+        self.btn_files = QPushButton("Pokaż pliki")
+        self.btn_files.setEnabled(False)
+        self.btn_files.clicked.connect(self.reveal_files)
+        self.lbl_map.setWordWrap(True)
+        self.lbl_map.setMinimumWidth(100)
+        mb.addWidget(self.lbl_map, 1)
+        mb.addWidget(self.btn_fit)
+        mb.addWidget(self.btn_files)
+        mv.addLayout(mb)
+        self.tabs.addTab(mtab, "Mapa")
+        self.result_files = {}
 
         split = QSplitter()
         split.addWidget(left)
@@ -257,6 +307,10 @@ class MainWindow(QMainWindow):
         v = s.value("scale")
         if v is not None:
             self.sp_scale.setValue(int(v))
+        chosen = (s.value("formaty") or "").split(",")
+        for k, cb in self.cb_fmt.items():
+            if k != "dxf":
+                cb.setChecked(k in chosen)
         self._restore_table()
 
     def _all_tables(self) -> dict:
@@ -276,6 +330,7 @@ class MainWindow(QMainWindow):
         s.setValue("voxel", self.sp_voxel.value()); s.setValue("grid", self.sp_grid.value())
         s.setValue("tin", self.sp_tin.value()); s.setValue("bldh", self.sp_bldh.value())
         s.setValue("scale", self.sp_scale.value())
+        s.setValue("formaty", ",".join(k for k, cb in self.cb_fmt.items() if cb.isChecked()))
         if self.ed_las.text():
             t = self._all_tables()
             t[os.path.normcase(self.ed_las.text())] = self.table.rows()
@@ -343,7 +398,8 @@ class MainWindow(QMainWindow):
         if control:  # zapis użytych punktów obok wyniku — do operatu
             os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
             save_control_points(os.path.splitext(out)[0] + "_punkty.txt", control)
-        args = dict(las=las, out=out, control=control,
+        formats = {k for k, cb in self.cb_fmt.items() if cb.isChecked()}
+        args = dict(las=las, out=out, control=control, formats=formats,
                     oda=self.ed_oda.text().strip(), params=self.params())
         self.report.clear()
         self.btn_run.setEnabled(False)
@@ -385,7 +441,41 @@ class MainWindow(QMainWindow):
         self.lbl.setText(f"Gotowe: {r.n_spots} pikiet, {r.n_buildings} budynków.")
         self.report.setPlainText(r.report)
         self.show_preview(r.preview)
-        self.tabs.setCurrentIndex(1)
+        self.result_files = dict(r.files)
+        self.btn_files.setEnabled(True)
+        self.show_map(r.dxf)
+        self.tabs.setCurrentIndex(2)
+
+    def show_map(self, dxf_path: str):
+        """Rysuje zapisany plik DXF (to samo, co zobaczy geodeta w CAD)."""
+        import ezdxf
+        try:
+            doc = ezdxf.readfile(dxf_path)
+        except (OSError, ezdxf.DXFError) as e:
+            self.lbl_map.setText(f"Nie udało się wczytać mapy: {e}")
+            return
+        scene = QGraphicsScene()
+        cfg = Configuration(background_policy=BackgroundPolicy.WHITE)
+        Frontend(RenderContext(doc), PyQtBackend(scene), config=cfg).draw_layout(
+            doc.modelspace(), finalize=True)
+        scene.setBackgroundBrush(QColor("white"))
+        self.mview.setScene(scene)
+        self.mview.buffer_scene_rect()
+        self.mview.fit_to_scene()
+        names = ", ".join(os.path.basename(f) for f in self.result_files.values())
+        self.lbl_map.setText(f"Zapisano: {names}")
+        self.lbl_map.setToolTip(os.path.dirname(dxf_path))
+
+    def reveal_files(self):
+        """Otwiera Eksplorator z zaznaczonym plikiem mapy."""
+        path = self.result_files.get("dxf")
+        if not path or not os.path.exists(path):
+            return
+        if sys.platform == "win32":
+            import subprocess
+            subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
 
     # --- podgląd chmury i wskazywanie punktów ---------------------------------
     def load_overview(self):

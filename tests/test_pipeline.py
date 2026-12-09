@@ -53,3 +53,29 @@ def test_no_spots_inside_building(tmp_path):
     s = r.preview["spots"]
     inside = (s[:, 1] > x0) & (s[:, 1] < x1) & (s[:, 0] > y0) & (s[:, 0] < y1)
     assert r.n_buildings == 1 and not inside.any()
+
+
+def test_pipeline_formats(tmp_path, synth_las):
+    from lasmap.core.params import Params
+    from lasmap.core.pipeline import run_pipeline
+    out = tmp_path / "f.dxf"
+    r = run_pipeline(str(synth_las), str(out), Params(), formats={"pdf", "png", "geojson", "txt"})
+    assert set(r.files) == {"dxf", "pdf", "png", "geojson", "txt"}
+    for f in r.files.values():
+        assert (tmp_path / f).exists() or __import__("os").path.exists(f)
+    assert "DWG" not in r.report      # nie wybrano DWG -> nie ma o nim mowy
+
+
+def test_pipeline_unknown_format(tmp_path, synth_las):
+    import pytest
+    from lasmap.core.params import Params
+    from lasmap.core.pipeline import run_pipeline
+    with pytest.raises(ValueError, match="Nieznany format"):
+        run_pipeline(str(synth_las), str(tmp_path / "x.dxf"), Params(), formats={"shp"})
+
+
+def test_cli_format(tmp_path, synth_las):
+    from lasmap.__main__ import main
+    out = tmp_path / "c.dxf"
+    main([str(synth_las), "-o", str(out), "--format", "txt,geojson"])
+    assert (tmp_path / "c_pikiety.txt").exists() and (tmp_path / "c.geojson").exists()

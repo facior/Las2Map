@@ -6,6 +6,7 @@ from .core.params import Params
 from .core.pipeline import run_pipeline
 from .core.transform import load_control_points
 from .core.dwg import find_oda
+from .core.export import FORMATS
 
 
 def main(argv=None):
@@ -15,6 +16,9 @@ def main(argv=None):
     ap.add_argument("-o", "--out", required=True, help="plik wyjściowy .dxf")
     ap.add_argument("--control", help="plik punktów dostosowania: nr x y z X Y H")
     ap.add_argument("--dwg", action="store_true", help="dodatkowo DWG (ODA File Converter)")
+    ap.add_argument("--format", default="dxf",
+                    help="formaty po przecinku: " + ", ".join(FORMATS) +
+                         " (DXF zawsze), np. --format pdf,geojson,txt")
     ap.add_argument("--oda", help="ścieżka do ODAFileConverter.exe")
     ap.add_argument("--standard", help="własny plik standardu JSON")
     d = Params()
@@ -26,12 +30,18 @@ def main(argv=None):
     p = Params(voxel=a.voxel, spot_grid=a.spot_grid, bld_min_h=a.bld_min_h,
                tin_tol=a.tin_tol, dtm_cell=a.dtm_cell, scale=a.scale)
     control = load_control_points(a.control) if a.control else None
-    oda = (a.oda or find_oda()) if a.dwg else None
+    formats = {f.strip().lower() for f in a.format.split(",") if f.strip()}
+    if a.dwg:
+        formats.add("dwg")
+    bad = formats - set(FORMATS)
+    if bad:
+        ap.error("nieznany format: " + ", ".join(sorted(bad)))
+    oda = (a.oda or find_oda()) if "dwg" in formats else None
 
     def prog(f, msg):
         print(f"\r[{f:6.1%}] {msg:<60}", end="", file=sys.stderr, flush=True)
 
-    r = run_pipeline(a.las, a.out, p, control, oda, a.standard, progress=prog)
+    r = run_pipeline(a.las, a.out, p, control, oda, a.standard, progress=prog, formats=formats)
     print(file=sys.stderr)
     print(r.report)
 

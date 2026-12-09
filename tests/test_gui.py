@@ -62,6 +62,8 @@ def test_pick_control_points_and_run(tmp_path, synth_las, synth_xyz):
 
     out = tmp_path / "wynik.dxf"
     w.ed_out.setText(str(out))
+    w.cb_fmt["txt"].setChecked(True)
+    w.cb_fmt["geojson"].setChecked(True)
     import time
     w.start()
     t0 = time.time()
@@ -69,6 +71,12 @@ def test_pick_control_points_and_run(tmp_path, synth_las, synth_xyz):
         app.processEvents()
         time.sleep(0.02)
     assert "Transformacja do PL-2000" in w.report.toPlainText()
+    # wybrane formaty zapisane, mapa narysowana w zakładce „Mapa”
+    assert (tmp_path / "wynik_pikiety.txt").exists() and (tmp_path / "wynik.geojson").exists()
+    assert not (tmp_path / "wynik.pdf").exists()
+    assert w.tabs.currentIndex() == 2
+    assert len(w.mview.scene().items()) > 10
+    assert w.btn_files.isEnabled()
     saved = load_control_points(str(tmp_path / "wynik_punkty.txt"))
     assert [p.name for p in saved] == ["P1", "P2", "P3"]
     w.settings.clear()

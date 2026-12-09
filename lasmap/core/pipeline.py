@@ -15,6 +15,7 @@ from .buildings import extract_buildings
 from .features import detect_features
 from .dxf_out import load_standard, write_dxf
 from .dwg import dxf_to_dwg, ODA_URL
+from .export import FORMATS, out_path, render_map, write_geojson, write_points_txt
 
 # udział etapów w pasku postępu
 _STAGES = [("Czytanie", 0.36), ("Transformacja", 0.02), ("Grunt", 0.27),
@@ -30,6 +31,7 @@ class Result:
     n_buildings: int
     report: str
     preview: dict = field(default_factory=dict)
+    files: dict = field(default_factory=dict)   # format -> ścieżka zapisanego pliku
 
 
 class _Prog:
@@ -48,7 +50,13 @@ class _Prog:
 def run_pipeline(las_path: str, out_dxf: str, p: Params,
                  control: list[ControlPoint] | None = None,
                  oda: str | None = None, std_path: str | None = None,
-                 progress=None, cancel=None) -> Result:
+                 progress=None, cancel=None, formats=None) -> Result:
+    """formats: zbiór z export.FORMATS; DXF powstaje zawsze (z niego są PDF/PNG/DWG).
+    None = jak dawniej: DXF + próba DWG."""
+    formats = {"dxf", "dwg"} if formats is None else set(formats) | {"dxf"}
+    unknown = formats - set(FORMATS)
+    if unknown:
+        raise ValueError("Nieznany format: " + ", ".join(sorted(unknown)))
     t0 = time.time()
     pr = _Prog(progress)
     rep = [f"Plik: {las_path}",
@@ -118,16 +126,42 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
 
     pr.stage(7); check()
     os.makedirs(os.path.dirname(os.path.abspath(out_dxf)), exist_ok=True)
-    write_dxf(out_dxf, spots, blds, load_standard(std_path), p.scale, feats)
-    dwg = dxf_to_dwg(out_dxf, oda)
+    std = load_standard(std_path)
+    write_dxf(out_dxf, spots, blds, std, p.scale, feats)
+    files = {"dxf": out_dxf}
     rep.append(f"DXF: {out_dxf}")
-    rep.append(f"DWG: {dwg}" if dwg else
-               f"DWG: pominięto — brak ODA File Converter ({ODA_URL})" if not oda else
-               "DWG: konwersja nie powiodła się")
+    dwg = None
+    if "dwg" in formats:
+        pr.sub(0.2, "Zapis DWG")
+        dwg = dxf_to_dwg(out_dxf, oda)
+        if dwg:
+            files["dwg"] = dwg
+        rep.append(f"DWG: {dwg}" if dwg else
+                   f"DWG: pominięto — brak ODA File Converter ({ODA_URL})" if not oda else
+                   "DWG: konwersja nie powiodła się")
+    base = os.path.splitext(out_dxf)[0]
+    title = os.path.basename(las_path)
+    for fmt, label in (("pdf", "PDF"), ("png", "PNG"), ("geojson", "GeoJSON"), ("txt", "TXT")):
+        if fmt not in formats:
+            continue
+        pr.sub(0.3 + 0.15 * len(files), f"Zapis {label}")
+        check()
+        path = out_path(base, fmt)
+        try:
+            if fmt in ("pdf", "png"):
+                render_map(out_dxf, path, p.scale, title)
+            elif fmt == "geojson":
+                write_geojson(path, spots, blds, feats, std)
+            else:
+                write_points_txt(path, spots)
+            files[fmt] = path
+            rep.append(f"{label}: {path}")
+        except Exception as e:  # jeden format nie psuje pozostałych
+            rep.append(f"{label}: nie zapisano — {e}")
     rep.append(f"Czas: {time.time() - t0:.0f} s")
     report = "\n".join(rep)
     with open(os.path.splitext(out_dxf)[0] + "_raport.txt", "w", encoding="utf-8") as f:
         f.write(report + "\n")
     pr.sub(1.0, "Gotowe")
     return Result(out_dxf, dwg, len(spots), len(blds), report,
-                  {"dtm": dtm, "spots": spots, "buildings": blds, "features": feats})
+                  {"dtm": dtm, "spots": spots, "buildings": blds, "features": feats}, files)

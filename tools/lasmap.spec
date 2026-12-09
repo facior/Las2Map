@@ -9,8 +9,9 @@ datas = [
     (str(ROOT / "lasmap" / "gui" / "assets" / "lasmap.png"), "lasmap/gui/assets"),
 ]
 binaries = collect_dynamic_libs("lazrs") + collect_dynamic_libs("CSF")
-hidden = ["lazrs", "CSF", "_CSF", "scipy.spatial._ckdtree", "scipy.ndimage"]
-excludes = ["matplotlib", "pytest", "tkinter", "IPython", "PyInstaller",
+hidden = ["lazrs", "CSF", "_CSF", "scipy.spatial._ckdtree", "scipy.ndimage",
+          "matplotlib.backends.backend_agg", "matplotlib.backends.backend_pdf"]
+excludes = ["pytest", "tkinter", "IPython", "PyInstaller",
             "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQuick",
             "PySide6.QtQml", "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtCharts",
             "PySide6.QtDataVisualization", "PySide6.QtPdf", "PySide6.QtSql", "PySide6.QtTest"]
