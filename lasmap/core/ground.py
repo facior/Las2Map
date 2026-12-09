@@ -122,7 +122,7 @@ def classify_ground(xyz: np.ndarray, p: Params, progress=None,
 
 
 def build_dtm(ground_xyz: np.ndarray, cell: float) -> Grid:
-    """NMT: mediana Z gruntu w komórce, dziury wypełnione interpolacją."""
+    """NMT: dolny kwartyl Z gruntu w komórce, dziury wypełnione interpolacją."""
     x0 = np.floor(ground_xyz[:, 0].min() / cell) * cell
     y0 = np.floor(ground_xyz[:, 1].min() / cell) * cell
     ix = np.floor((ground_xyz[:, 0] - x0) / cell).astype(np.int64)
@@ -132,7 +132,7 @@ def build_dtm(ground_xyz: np.ndarray, cell: float) -> Grid:
     order = np.lexsort((ground_xyz[:, 2], key))
     k = key[order]
     uk, start, cnt = np.unique(k, return_index=True, return_counts=True)
-    med = ground_xyz[order[start + cnt // 2], 2]
+    med = ground_xyz[order[start + cnt // 4], 2]  # dolny kwartyl: mniejszy wpływ podstaw ścian
     z = np.full(ny * nx, np.nan)
     z[uk] = med
     z = z.reshape(ny, nx)

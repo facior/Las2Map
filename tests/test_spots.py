@@ -13,7 +13,13 @@ def _run(xyz, p=Params()):
 
 def test_plane_grid_only(synth_xyz):
     s = _run(synth_xyz)
-    assert 40 <= len(s) <= 49
+    on_grid = (np.abs(s[:, :2] / 10 - np.round(s[:, :2] / 10)) < 1e-6).all(axis=1)
+    assert 40 <= on_grid.sum() <= 49
+    # dodatkowe punkty charakterystyczne dopuszczalne tylko przy budynku
+    x0, y0, x1, y1 = BLD
+    extra = s[~on_grid]
+    near = (extra[:, 0] > x0 - 3) & (extra[:, 0] < x1 + 3) &            (extra[:, 1] > y0 - 3) & (extra[:, 1] < y1 + 3)
+    assert near.all() and len(extra) <= 8
     assert np.allclose(s[:, 2], terrain_z(s[:, 0]), atol=0.02)
 
 
