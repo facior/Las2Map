@@ -35,7 +35,7 @@ podgląd (cieniowany teren, pikiety, budynki), a po lewej raport.
 python -m lasmap "D:\pomiary\chmura.las" -o "D:\pomiary\mapa.dxf" --control punkty.txt --dwg
 ```
 
-Opcje: `--voxel 0.05` (przerzedzenie), `--spot-grid 10` (oczko pikiet), `--tin-tol 0.10`
+Opcje: `--voxel 0.05` (przerzedzenie), `--spot-grid 10` (oczko pikiet), `--tin-tol 0.25`
 (dokładność pikiet charakterystycznych), `--bld-min-h 2` (min. wysokość budynku),
 `--scale 500`, `--oda ŚCIEŻKA`, `--standard własny.json`.
 
