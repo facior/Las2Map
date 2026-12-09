@@ -1,0 +1,34 @@
+# Budowa: python tools/build_exe.py   (wywołuje PyInstaller z tym plikiem)
+from pathlib import Path
+from PyInstaller.utils.hooks import collect_dynamic_libs
+
+ROOT = Path(SPECPATH).parent
+ICON = str(ROOT / "lasmap" / "gui" / "assets" / "lasmap.ico")
+datas = [
+    (str(ROOT / "lasmap" / "standard_mapa_zasadnicza.json"), "lasmap"),
+    (str(ROOT / "lasmap" / "gui" / "assets" / "lasmap.png"), "lasmap/gui/assets"),
+]
+binaries = collect_dynamic_libs("lazrs") + collect_dynamic_libs("CSF")
+hidden = ["lazrs", "CSF", "_CSF", "scipy.spatial._ckdtree", "scipy.ndimage"]
+excludes = ["matplotlib", "pytest", "tkinter", "IPython", "PyInstaller",
+            "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQuick",
+            "PySide6.QtQml", "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtCharts",
+            "PySide6.QtDataVisualization", "PySide6.QtPdf", "PySide6.QtSql", "PySide6.QtTest"]
+
+
+def analysis(script):
+    return Analysis([str(ROOT / script)], pathex=[str(ROOT)], binaries=binaries, datas=datas,
+                    hiddenimports=hidden, excludes=excludes, noarchive=False)
+
+
+a_gui = analysis("run_gui.pyw")
+a_cli = analysis("run_cli.py")
+
+exe_gui = EXE(PYZ(a_gui.pure), a_gui.scripts, [], exclude_binaries=True, name="LasMap",
+              console=False, icon=ICON, upx=False)
+exe_cli = EXE(PYZ(a_cli.pure), a_cli.scripts, [], exclude_binaries=True, name="lasmap-cli",
+              console=True, icon=ICON, upx=False)
+
+coll = COLLECT(exe_gui, a_gui.binaries, a_gui.datas,
+               exe_cli, a_cli.binaries, a_cli.datas,
+               upx=False, name="LasMap")

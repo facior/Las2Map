@@ -57,7 +57,8 @@ class ControlTable(QTableWidget):
         self.warn = warn
         self.status = ""
         self.setHorizontalHeaderLabels(COLS)
-        self.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.horizontalHeader().setMinimumSectionSize(40)
+        self.setTextElideMode(Qt.ElideNone)
         self.verticalHeader().setVisible(False)
         self._busy = False
         self.itemChanged.connect(self._on_item)
@@ -158,7 +159,11 @@ class ControlTable(QTableWidget):
                 it.setFlags(it.flags() & ~Qt.ItemIsEditable)
                 it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 bad = val is not None and abs(val) > self.warn
-                it.setForeground(QColor("#d00000") if bad else QColor("black"))
+                # czerwony tylko przy przekroczeniu; inaczej kolor motywu (jasny/ciemny)
+                it.setData(Qt.ForegroundRole, QColor("#ff4040") if bad else None)
                 self.setItem(r, c, it)
         self._busy = False
+        self.resizeColumnsToContents()   # pełne współrzędne, bez „…”
+        for c in range(self.columnCount()):   # styl Windows 11 ma większe marginesy komórek
+            self.setColumnWidth(c, self.columnWidth(c) + 16)
         self.changed.emit()

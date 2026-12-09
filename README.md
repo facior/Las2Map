@@ -17,7 +17,18 @@ Program dla geodetów. Z chmury punktów ze skanera naziemnego lub mobilnego rob
 To szkic do poprawienia w CAD, a nie gotowa mapa do PODGiK. Uzbrojenia podziemnego,
 atrybutów budynków itp. z chmury nie da się odczytać.
 
-## Instalacja
+## Wersja exe (bez instalowania Pythona)
+
+Rozpakuj `LasMap-0.2.0.zip` w dowolnym miejscu i uruchom `LasMap\LasMap.exe`.
+W tym samym folderze jest `lasmap-cli.exe` (wiersz poleceń, te same opcje co niżej)
+i `standard_mapa_zasadnicza.json` — nazwy warstw zmienia się w nim, program używa
+pliku leżącego obok exe. Nieoczekiwane błędy zapisują się w
+`%LOCALAPPDATA%\LasMaplad.log`.
+
+Budowa paczki (dla programisty): `python tools/build_exe.py` → `dist/LasMap-<wersja>.zip`.
+Ikona: `python tools/make_icon.py`.
+
+## Instalacja (z kodu źródłowego)
 
 Python 3.12 (Windows):
 

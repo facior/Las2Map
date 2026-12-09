@@ -3,6 +3,7 @@
 Wejście w PL-2000: kolumny (X=północ, Y=wschód, H). W DXF: x = Y, y = X, z = H.
 """
 import json
+import sys
 from pathlib import Path
 import numpy as np
 import ezdxf
@@ -10,6 +11,11 @@ from ezdxf.enums import TextEntityAlignment
 from shapely.geometry import Polygon
 
 DEFAULT_STD = Path(__file__).resolve().parent.parent / "standard_mapa_zasadnicza.json"
+if getattr(sys, "frozen", False):
+    # wersja exe: plik standardu obok LasMap.exe, żeby dało się go edytować
+    _beside = Path(sys.executable).resolve().parent / "standard_mapa_zasadnicza.json"
+    if _beside.is_file():
+        DEFAULT_STD = _beside
 
 
 def load_standard(path: str | None = None) -> dict:

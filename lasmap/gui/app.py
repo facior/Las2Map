@@ -6,15 +6,19 @@ import threading
 import traceback
 
 import numpy as np
+from scipy import ndimage
 from PySide6.QtCore import QObject, QSettings, QThread, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QImage, QPen, QPixmap, QPolygonF, QPainter
-from PySide6.QtCore import QPointF
+from PySide6.QtGui import (QBrush, QColor, QIcon, QImage, QPainterPath, QPen, QPixmap,
+                           QPolygonF, QPainter)
+from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtWidgets import (QApplication, QDoubleSpinBox, QFileDialog, QFormLayout,
-                               QGraphicsScene, QGraphicsView, QGroupBox, QHBoxLayout,
+                               QGraphicsEllipseItem, QGraphicsItem, QGraphicsScene,
+                               QGraphicsView, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QSpinBox,
                                QSplitter, QTabWidget, QVBoxLayout, QWidget)
 
+from .. import __version__
 from ..core.dwg import find_oda
 from ..core.params import Params
 from ..core.pipeline import run_pipeline
@@ -46,6 +50,11 @@ class Worker(QObject):
             self.failed.emit("Przerwano.")
         except Exception as e:  # pokazujemy użytkownikowi, szczegóły w raporcie
             self.failed.emit(f"{e}\n\n{traceback.format_exc()}")
+
+
+LEGEND = {"budynek": "#ff4d4d", "ściana budynku": "#ff8a3d", "ogrodzenie": "#40c4ff",
+          "krawężnik": "#e040fb", "skarpa": "#3ddc84", "drzewo": "#3ddc84",
+          "słup": "#ffffff", "pikieta": "#ffd23f"}
 
 
 class OverviewWorker(QObject):
@@ -95,7 +104,7 @@ def hillshade(z: np.ndarray, cell: float) -> np.ndarray:
 class MainWindow(QMainWindow):
     def __init__(self, settings_app: str = "LasMap"):
         super().__init__()
-        self.setWindowTitle("LasMap — chmura punktów → szkic mapy zasadniczej")
+        self.setWindowTitle(f"LasMap {__version__} — chmura punktów → szkic mapy zasadniczej")
         self.resize(1200, 780)
         self.settings = QSettings("LasMap", settings_app)
         self.thread = None
@@ -199,12 +208,21 @@ class MainWindow(QMainWindow):
         self.marks = []
         self.tabs = QTabWidget()
         self.tabs.addTab(self.cview, "Chmura (układ lokalny)")
-        self.tabs.addTab(self.view, "Wynik")
+        res = QWidget()
+        rv = QVBoxLayout(res)
+        rv.setContentsMargins(0, 0, 0, 0)
+        rv.addWidget(self.view, 1)
+        leg = QLabel("  ".join(
+            f'<span style="color:{c}; font-size:14px">{"●" if k in ("drzewo", "słup", "pikieta") else "▬"}</span> {k}'
+            for k, c in LEGEND.items()))
+        leg.setContentsMargins(8, 4, 8, 6)
+        rv.addWidget(leg)
+        self.tabs.addTab(res, "Wynik")
 
         split = QSplitter()
         split.addWidget(left)
         split.addWidget(self.tabs)
-        split.setSizes([430, 770])
+        split.setSizes([560, 1040])
         self.setCentralWidget(split)
         self._load_settings()
         self.on_table_changed()
@@ -367,7 +385,7 @@ class MainWindow(QMainWindow):
         self.lbl.setText(f"Gotowe: {r.n_spots} pikiet, {r.n_buildings} budynków.")
         self.report.setPlainText(r.report)
         self.show_preview(r.preview)
-        self.tabs.setCurrentWidget(self.view)
+        self.tabs.setCurrentIndex(1)
 
     # --- podgląd chmury i wskazywanie punktów ---------------------------------
     def load_overview(self):
@@ -468,32 +486,54 @@ class MainWindow(QMainWindow):
         """Wschód w prawo, północ w górę. Dane: kolumny (X=północ, Y=wschód)."""
         self.scene.clear()
         dtm = pv.get("dtm")
+        data_rect = None
         if dtm is not None:
-            hs = hillshade(dtm.z, dtm.cell)          # [wsch, płn]
-            img = np.ascontiguousarray(hs.T[::-1])    # wiersze: północ malejąco
-            h, w = img.shape
-            q = QImage(img.data, w, h, w, QImage.Format_Grayscale8).copy()
+            hs = hillshade(dtm.z, dtm.cell).astype(np.float32)     # [wsch, płn]
+            # teren zgadywany (daleko od punktów gruntu) przyciemniony
+            far = ndimage.distance_transform_edt(~dtm.hits) * dtm.cell > 1.0
+            rgba = np.empty(hs.shape + (4,), np.uint8)
+            rgba[..., 0] = rgba[..., 1] = rgba[..., 2] = (40 + 0.75 * hs).astype(np.uint8)
+            rgba[..., 3] = np.where(far, 0, 255)
+            img = np.ascontiguousarray(rgba.transpose(1, 0, 2)[::-1])  # wiersze: północ malejąco
+            h, w = img.shape[:2]
+            q = QImage(img.data, w, h, 4 * w, QImage.Format_RGBA8888).copy()
             pm = self.scene.addPixmap(QPixmap.fromImage(q))
             pm.setScale(dtm.cell)
             nx = dtm.z.shape[1]
             pm.setPos(dtm.y0, -(dtm.x0 + nx * dtm.cell))
+            jy, jx = np.nonzero(~far)
+            if len(jx):   # kadr na obszar z danymi (bez pojedynczych dalekich punktów)
+                lx, hx = np.percentile(jx, [3, 97])
+                ly, hy = np.percentile(jy, [3, 97])
+                x0, x1 = dtm.x0 + lx * dtm.cell, dtm.x0 + (hx + 1) * dtm.cell
+                y0, y1 = dtm.y0 + ly * dtm.cell, dtm.y0 + (hy + 1) * dtm.cell
+                data_rect = QRectF(y0, -x1, y1 - y0, x1 - x0)
         pen_b = QPen(QColor("#ff4d4d"))
-        pen_b.setWidthF(0)
         pen_b.setCosmetic(True)
         pen_b.setWidth(2)
         for poly in pv.get("buildings", []):
             pts = [QPointF(y, -x) for x, y in np.asarray(poly.exterior.coords)]
-            self.scene.addPolygon(QPolygonF(pts), pen_b, QBrush(QColor(255, 77, 77, 50)))
-        spots = pv.get("spots")
-        if spots is not None and len(spots):
-            r = max(0.3, dtm.cell * 2) if dtm is not None else 0.5
-            br = QBrush(QColor("#ffd23f"))
-            for x, y, _ in spots:
-                self.scene.addEllipse(y - r, -x - r, 2 * r, 2 * r, Qt.NoPen, br)
+            self.scene.addPolygon(QPolygonF(pts), pen_b, QBrush(QColor(255, 77, 77, 60)))
         f = pv.get("features")
         if f is not None:
             self._draw_features(f)
-        self.view.fitInView(self.scene.itemsBoundingRect(), Qt.KeepAspectRatio)
+        spots = pv.get("spots")
+        if spots is not None:
+            for x, y, _ in spots:
+                self._symbol(x, y, 6, QColor("#ffd23f"), filled=True)
+        self.view.fitInView(data_rect or self.scene.itemsBoundingRect(), Qt.KeepAspectRatio)
+
+    def _symbol(self, x, y, px, color, filled):
+        """Znak o stałym rozmiarze na ekranie (w pikselach), niezależnie od powiększenia."""
+        pen = QPen(color)
+        pen.setWidth(2)
+        it = QGraphicsEllipseItem(-px / 2, -px / 2, px, px)
+        it.setPen(Qt.NoPen if filled else pen)
+        if filled:
+            it.setBrush(QBrush(color))
+        it.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+        it.setPos(y, -x)
+        self.scene.addItem(it)
 
     def _draw_features(self, f):
         def pen(color, w=2):
@@ -504,27 +544,27 @@ class MainWindow(QMainWindow):
 
         def line(ln, pn):
             pts = [QPointF(y, -x) for x, y in np.asarray(ln.coords)[:, :2]]
-            for a, b in zip(pts[:-1], pts[1:]):
-                self.scene.addLine(a.x(), a.y(), b.x(), b.y(), pn)
+            path = QPainterPath(pts[0])
+            for q in pts[1:]:
+                path.lineTo(q)
+            self.scene.addPath(path, pn)
         for s in f.slopes:
             for ln in s["top"]:
-                line(ln, pen("#3ddc84", 2))
+                line(ln, pen(LEGEND["skarpa"], 2))
             for ln in s["bottom"]:
-                line(ln, pen("#3ddc84", 1))
+                line(ln, pen(LEGEND["skarpa"], 1))
             for ln in s["hachures"]:
-                line(ln, pen("#2a9d5c", 1))
+                line(ln, pen(LEGEND["skarpa"], 1))
         for ln in f.kerbs:
-            line(ln, pen("#e0e0e0", 2))
+            line(ln, pen(LEGEND["krawężnik"], 2))
         for ln in f.fences:
-            line(ln, pen("#40c4ff", 2))
+            line(ln, pen(LEGEND["ogrodzenie"], 2))
         for ln in f.walls:
-            line(ln, pen("#ff4d4d", 2))
-        for x, y, _, r in f.trees:
-            r = max(r, 0.4)
-            self.scene.addEllipse(y - r, -x - r, 2 * r, 2 * r, pen("#3ddc84", 2))
+            line(ln, pen(LEGEND["ściana budynku"], 2))
+        for x, y, _, _r in f.trees:
+            self._symbol(x, y, 11, QColor(LEGEND["drzewo"]), filled=False)
         for x, y, _ in f.poles:
-            self.scene.addEllipse(y - 0.25, -x - 0.25, 0.5, 0.5, Qt.NoPen,
-                                  QBrush(QColor("#ffffff")))
+            self._symbol(x, y, 7, QColor(LEGEND["słup"]), filled=True)
 
     def closeEvent(self, ev):
         self._save_settings()
@@ -541,8 +581,34 @@ class MainWindow(QMainWindow):
         super().closeEvent(ev)
 
 
+ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "lasmap.png")
+
+
+def log_path() -> str:
+    d = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "LasMap")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, "blad.log")
+
+
+def _excepthook(kind, value, tb):
+    """Nieobsłużony błąd: zapis do pliku i komunikat (w wersji exe nie ma konsoli)."""
+    text = "".join(traceback.format_exception(kind, value, tb))
+    try:
+        with open(log_path(), "a", encoding="utf-8") as f:
+            f.write(text + "\n")
+    except OSError:
+        pass
+    if QApplication.instance() is not None:
+        QMessageBox.critical(None, "LasMap", f"Nieoczekiwany błąd:\n{value}\n\n"
+                             f"Szczegóły zapisano w:\n{log_path()}")
+
+
 def main():
+    sys.excepthook = _excepthook
     app = QApplication(sys.argv)
+    app.setApplicationName("LasMap")
+    if os.path.isfile(ICON):
+        app.setWindowIcon(QIcon(ICON))
     w = MainWindow()
     w.show()
     sys.exit(app.exec())
