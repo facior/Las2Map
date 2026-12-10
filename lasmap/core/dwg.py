@@ -43,18 +43,26 @@ def dwg_engine(oda: str | None) -> str | None:
 
 
 def _libredwg(dxf_path: str, exe: str, version: str = "r2018") -> str | None:
+    # dxf2dwg czyta ścieżki w stronie kodowej Windows (ANSI): polskie znaki w nazwie
+    # pliku albo folderu (także w nazwie użytkownika w %TEMP%) mogą się nie dać zapisać.
+    # Dlatego konwertuje pliki o nazwach ASCII w folderze tymczasowym, podanym jako
+    # bieżący folder (ścieżki względne), a wynik przenosi Python.
     src = os.path.abspath(dxf_path)
     dst = os.path.splitext(src)[0] + ".dwg"
-    if os.path.exists(dst):
-        os.remove(dst)
-    subprocess.run([exe, "-y", "--as", version, "-o", dst, src], cwd=os.path.dirname(exe),
-                   check=False, timeout=600, capture_output=True,
-                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if not os.path.isfile(dst) or os.path.getsize(dst) < 100:
-        return None
-    with open(dst, "rb") as f:
-        if not f.read(4).startswith(b"AC10"):            # nagłówek pliku DWG
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copy2(src, os.path.join(tmp, "in.dxf"))
+        subprocess.run([exe, "-y", "--as", version, "-o", "out.dwg", "in.dxf"], cwd=tmp,
+                       check=False, timeout=600, capture_output=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        res = os.path.join(tmp, "out.dwg")
+        if not os.path.isfile(res) or os.path.getsize(res) < 100:
             return None
+        with open(res, "rb") as f:
+            if not f.read(4).startswith(b"AC10"):            # nagłówek pliku DWG
+                return None
+        if os.path.exists(dst):
+            os.remove(dst)
+        shutil.move(res, dst)
     return dst
 
 

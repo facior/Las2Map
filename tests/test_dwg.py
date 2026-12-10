@@ -29,3 +29,22 @@ def test_libredwg_writes_dwg_2018(tmp_path):
     dwg = dxf_to_dwg(str(src), None)
     assert dwg == str(tmp_path / "mapa ąę.dwg")
     assert open(dwg, "rb").read(6) == b"AC1032"     # DWG 2018
+
+
+def test_libredwg_path_outside_ansi_codepage(tmp_path):
+    """Znaki spoza strony kodowej Windows (tu: grecka i japońska) w ścieżce."""
+    from lasmap.core import dwg
+    exe = dwg.find_libredwg()
+    if not exe:
+        import pytest
+        pytest.skip("brak LibreDWG")
+    import ezdxf
+    d = tmp_path / "Ωμέγα 日本 ąę"
+    d.mkdir()
+    doc = ezdxf.new("R2018")
+    doc.modelspace().add_line((0, 0), (10, 10))
+    src = d / "mapa Ω.dxf"
+    doc.saveas(src)
+    out = dwg.dxf_to_dwg(str(src), None)
+    assert out == str(d / "mapa Ω.dwg")
+    assert open(out, "rb").read(4).startswith(b"AC10")
