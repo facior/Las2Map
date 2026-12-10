@@ -10,3 +10,5 @@ cloth-simulation-filter>=1.1
 pytest>=8
 pyinstaller>=6.10
 pyogrio>=0.10
+truststore>=0.10
+certifi>=2024.2
