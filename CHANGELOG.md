@@ -3,6 +3,15 @@
 Każda wersja ma tu swoją sekcję `## [x.y.z] - data`. Treść sekcji trafia do opisu wydania
 na GitHubie i do okna aktualizacji w programie.
 
+## [0.6.2] - 2026-12-10
+
+### Poprawki
+- Program zainstalowany instalatorem 0.6.1 nie generował mapy (błąd „Errno 2 … 
+  _internal\lasmap\standard_mapa_zasadnicza.json”): instalator pomijał domyślny plik
+  standardu. Aktualizacja do 0.6.2 go przywraca; Twój plik standardu obok programu
+  zostaje bez zmian.
+- Każde wydanie przed publikacją jest instalowane na próbę i generuje mapę testową.
+
 ## [0.6.1] - 2026-12-10
 
 ### Nowe
