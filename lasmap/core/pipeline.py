@@ -15,6 +15,7 @@ from .buildings import building_storeys, extract_buildings
 from .features import detect_features
 from .dxf_out import load_standard, write_dxf
 from .dwg import dxf_to_dwg, ODA_URL
+from .dgn import dxf_to_dgn
 from .export import FORMATS, out_path, render_map, write_geojson, write_points_txt
 
 # udział etapów w pasku postępu
@@ -144,14 +145,21 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
                    "DWG: konwersja nie powiodła się")
     base = os.path.splitext(out_dxf)[0]
     title = os.path.basename(las_path)
-    for fmt, label in (("pdf", "PDF"), ("png", "PNG"), ("geojson", "GeoJSON"), ("txt", "TXT")):
+    for fmt, label in (("dgn", "DGN"), ("pdf", "PDF"), ("png", "PNG"), ("geojson", "GeoJSON"),
+                       ("txt", "TXT")):
         if fmt not in formats:
             continue
         pr.sub(0.3 + 0.15 * len(files), f"Zapis {label}")
         check()
         path = out_path(base, fmt)
         try:
-            if fmt in ("pdf", "png"):
+            if fmt == "dgn":
+                levels = dxf_to_dgn(out_dxf, path, std.get("dgn_levels"))
+                lv_path = base + "_poziomy_dgn.txt"
+                with open(lv_path, "w", encoding="utf-8") as f:
+                    f.write("# DGN V7 nie ma nazw poziomów — poziom: warstwa\n")
+                    f.writelines(f"{n}\t{name}\n" for n, name in levels.items())
+            elif fmt in ("pdf", "png"):
                 render_map(out_dxf, path, p.scale, title)
             elif fmt == "geojson":
                 write_geojson(path, spots, blds, feats, std)

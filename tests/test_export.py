@@ -78,3 +78,33 @@ def test_godlo_500():
     assert godlo_500(5_919_900.0, 6_332_500.0) == "6.199.0.01.1.2"
     assert godlo_500(10.0, 20.0) is None
     assert len(sheets_500(5_919_800, 6_332_100, 5_919_900, 6_332_700)) == 2
+
+
+def test_dgn_roundtrip(tmp_path):
+    """DGN V7: współrzędne PL-2000 wracają bez zmian, warstwy -> poziomy, teksty ASCII."""
+    import pyogrio.raw as R
+    from shapely import from_wkb
+    from lasmap.core.dgn import dxf_to_dgn, DEFAULT_LEVELS
+    dxf = tmp_path / "m.dxf"
+    fe = Features(trees=np.array([[5_900_020.0, 6_500_030.0, 100.0, 0.2]]))
+    write_dxf(str(dxf), SPOTS, BLD, load_standard(), 500, fe, storeys=[2])
+    levels = dxf_to_dgn(str(dxf), str(tmp_path / "m.dgn"))
+    assert levels[DEFAULT_LEVELS["OTRN_pikieta"]] == "OTRN_pikieta"
+    meta, _, geom, fields = R.read(str(tmp_path / "m.dgn"))
+    names = list(meta["fields"])
+    lvl = fields[names.index("Level")]
+    txt = fields[names.index("Text")]
+    # opisy pikiet na poziomie 2, dokładnie w miejscu z DXF (x = Y, y = X)
+    labels = {t: from_wkb(g) for t, g, l in zip(txt, geom, lvl) if l == 2}
+    assert set(labels) == {"101.23", "99.50"}
+    p = labels["101.23"]
+    assert abs(p.x - (6_500_020.0 + 0.25)) < 0.01 and abs(p.y - (5_900_010.0 + 0.25)) < 0.01
+    assert "?2" in set(txt[lvl == DEFAULT_LEVELS["OTBU_budynek_opis"]])
+    # drzewo zielone (indeks 2), budynek waga 3 (0,5 mm)
+    col = fields[names.index("ColorIndex")]
+    wgt = fields[names.index("Weight")]
+    assert set(col[lvl == DEFAULT_LEVELS["OTZL_drzewo"]]) == {2}
+    assert set(wgt[lvl == DEFAULT_LEVELS["OTBU_budynek"]]) == {3}
+    # polskie litery w opisach ramki zamienione na łacińskie
+    assert any(t and t.startswith("Objasnienia") for t in txt)
+    assert all(t is None or t.isascii() for t in txt)

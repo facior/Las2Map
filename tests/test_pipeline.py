@@ -65,8 +65,8 @@ def test_pipeline_formats(tmp_path, synth_las):
     from lasmap.core.params import Params
     from lasmap.core.pipeline import run_pipeline
     out = tmp_path / "f.dxf"
-    r = run_pipeline(str(synth_las), str(out), Params(), formats={"pdf", "png", "geojson", "txt"})
-    assert set(r.files) == {"dxf", "pdf", "png", "geojson", "txt"}
+    r = run_pipeline(str(synth_las), str(out), Params(), formats={"pdf", "png", "geojson", "txt", "dgn"})
+    assert set(r.files) == {"dxf", "pdf", "png", "geojson", "txt", "dgn"}
     for f in r.files.values():
         assert (tmp_path / f).exists() or __import__("os").path.exists(f)
     assert "DWG" not in r.report      # nie wybrano DWG -> nie ma o nim mowy

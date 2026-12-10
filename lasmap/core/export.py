@@ -11,6 +11,7 @@ import numpy as np
 FORMATS = {
     "dxf": (".dxf", "DXF (CAD, C-Geo, EWMAPA)"),
     "dwg": (".dwg", "DWG (AutoCAD; wymaga ODA File Converter)"),
+    "dgn": (".dgn", "DGN (MicroStation V7)"),
     "pdf": (".pdf", "PDF do wydruku w skali mapy"),
     "png": (".png", "PNG — obraz mapy"),
     "geojson": (".geojson", "GeoJSON (QGIS / GIS)"),

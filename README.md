@@ -19,7 +19,7 @@ atrybutów budynków itp. z chmury nie da się odczytać.
 
 ## Wersja exe (bez instalowania Pythona)
 
-Rozpakuj `LasMap-0.4.0.zip` w dowolnym miejscu i uruchom `LasMap\LasMap.exe`.
+Rozpakuj `LasMap-0.5.0.zip` w dowolnym miejscu i uruchom `LasMap\LasMap.exe`.
 W tym samym folderze jest `lasmap-cli.exe` (wiersz poleceń, te same opcje co niżej)
 i `standard_mapa_zasadnicza.json` — nazwy warstw zmienia się w nim, program używa
 pliku leżącego obok exe. Nieoczekiwane błędy zapisują się w
@@ -55,6 +55,7 @@ budynki), a po lewej raport.
 | DWG | `mapa.dwg` | AutoCAD — wymaga darmowego ODA File Converter |
 | PDF | `mapa.pdf` | wydruk w skali mapy (min. arkusz A4), ramka i opis: plik, skala, układ, data |
 | PNG | `mapa.png` | obraz mapy (jak PDF) |
+| DGN | `mapa.dgn` + `mapa_poziomy_dgn.txt` | MicroStation (format V7; otwiera się też w V8i/CONNECT). Warstwy są poziomami 1–63 — spis w pliku `_poziomy_dgn.txt` (V7 nie ma nazw poziomów). Kolory z tablicy domyślnej MicroStation (0 czarny/biały wg tła, 2 zielony), grubości jako wagi 0–3, skarpa stylem 2. Teksty bez polskich liter (V7 zapisuje je 8-bitowo), rysunek 2D — wysokość pikiety jest w opisie. Własne numery poziomów: sekcja `"dgn_levels": {"OTRN_pikieta": 5, …}` w standardzie |
 | GeoJSON | `mapa.geojson` | QGIS / GIS; w PL-2000 z kodem EPSG strefy (2176–2179) |
 | TXT | `mapa_pikiety.txt` | pikiety `nr X Y H`, do importu w programach geodezyjnych |
 
@@ -84,7 +85,7 @@ lokalne odczytane np. w CloudCompare.
 python -m lasmap "D:\pomiary\chmura.las" -o "D:\pomiary\mapa.dxf" --control punkty.txt --dwg
 ```
 
-Formaty: `--format pdf,png,geojson,txt` (DXF zawsze; `dwg` albo `--dwg` — DWG).
+Formaty: `--format dgn,pdf,png,geojson,txt` (DXF zawsze; `dwg` albo `--dwg` — DWG).
 Opcje: `--voxel 0.05` (przerzedzenie), `--spot-grid 10` (oczko pikiet), `--tin-tol 0.25`
 (dokładność pikiet charakterystycznych), `--bld-min-h 2` (min. wysokość budynku),
 `--scale 500`, `--oda ŚCIEŻKA`, `--standard własny.json`.

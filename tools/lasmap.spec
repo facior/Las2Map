@@ -1,6 +1,6 @@
 # Budowa: python tools/build_exe.py   (wywołuje PyInstaller z tym plikiem)
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 ROOT = Path(SPECPATH).parent
 ICON = str(ROOT / "lasmap" / "gui" / "assets" / "lasmap.ico")
@@ -8,8 +8,10 @@ datas = [
     (str(ROOT / "lasmap" / "standard_mapa_zasadnicza.json"), "lasmap"),
     (str(ROOT / "lasmap" / "gui" / "assets" / "lasmap.png"), "lasmap/gui/assets"),
 ]
-binaries = collect_dynamic_libs("lazrs") + collect_dynamic_libs("CSF")
-hidden = ["lazrs", "CSF", "_CSF", "scipy.spatial._ckdtree", "scipy.ndimage",
+binaries = (collect_dynamic_libs("lazrs") + collect_dynamic_libs("CSF")
+            + collect_dynamic_libs("pyogrio"))
+datas += collect_data_files("pyogrio", subdir="gdal_data")      # seed_2d.dgn itd. (zapis DGN)
+hidden = collect_submodules("pyogrio", filter=lambda n: ".tests" not in n) + ["lazrs", "CSF", "_CSF", "scipy.spatial._ckdtree", "scipy.ndimage",
           "matplotlib.backends.backend_agg", "matplotlib.backends.backend_pdf"]
 excludes = ["pytest", "tkinter", "IPython", "PyInstaller",
             "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQuick",
