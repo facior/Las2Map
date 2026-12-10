@@ -10,8 +10,8 @@ na GitHubie i do okna aktualizacji w programie.
   zmian i po kliknięciu „Aktualizuj” pobiera ją, podmienia pliki i uruchamia się ponownie.
   Paczka jest sprawdzana sumą SHA-256. Zmieniony przez Ciebie plik
   `standard_mapa_zasadnicza.json` zostaje, nieruszany dostaje nową wersję.
-- Menu „Pomoc”: Sprawdź aktualizacje, wyłączenie sprawdzania przy starcie, Lista zmian,
-  Licencja, O programie.
+- Menu „Pomoc”: O programie (wersja, autor, licencja, strona programu, użyte biblioteki),
+  Sprawdź aktualizacje, wyłączenie sprawdzania przy starcie, Lista zmian, Licencja.
 - Plik licencji `LICENSE.txt` i ta lista zmian w paczce programu.
 
 ### Poprawki

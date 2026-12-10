@@ -66,12 +66,15 @@ def test_install_script_copies_and_keeps_user_standard(tmp_path):
     (dst / "_internal").mkdir(parents=True)
     (dst / "_internal" / "lib.dll").write_text("stara")
     (dst / "standard_mapa_zasadnicza.json").write_text("moj")
+    keep = up.files_to_keep(str(dst))
+    assert keep == ["standard_mapa_zasadnicza.json"]     # brak domyślnej kopii -> zostaje
     script = up.install_script(str(src), str(dst), pid=999999, work=str(tmp_path / "work"),
-                               exe="nie_ma.exe")
+                               keep=keep, exe="nie_ma.exe")
     ps = tmp_path / "s.ps1"
     ps.write_text(script, encoding="utf-8-sig")
-    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps)],
-                   capture_output=True, timeout=120)
+    out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                          str(ps)], capture_output=True, timeout=120, text=True)
+    print(out.stdout, out.stderr)
     assert (dst / "_internal" / "lib.dll").read_text() == "nowa"
     assert (dst / "CHANGELOG.md").read_text() == "nowe zmiany"
     assert (dst / "standard_mapa_zasadnicza.json").read_text() == "moj"
@@ -79,7 +82,7 @@ def test_install_script_copies_and_keeps_user_standard(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="PowerShell na Windows")
-def test_install_script_replaces_unedited_standard(tmp_path):
+def test_install_script_replaces_unedited_standard(tmp_path):  # noqa: D103
     """Nieedytowany standard (taki jak domyślny ze starej wersji) dostaje nową treść."""
     import subprocess
     src = tmp_path / "work" / "LasMap"
@@ -91,10 +94,13 @@ def test_install_script_replaces_unedited_standard(tmp_path):
     (dst / "standard_mapa_zasadnicza.json").write_text("stary domyslny")
     (dst / "_internal" / "lasmap" / "standard_mapa_zasadnicza.json").write_text("stary domyslny")
     ps = tmp_path / "s.ps1"
-    ps.write_text(up.install_script(str(src), str(dst), 999999, str(tmp_path / "work"), "x.exe"),
-                  encoding="utf-8-sig")
-    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps)],
-                   capture_output=True, timeout=120)
+    assert up.files_to_keep(str(dst)) == []              # taki jak domyślny -> podmiana
+    (dst / "inny.json").write_text("x")
+    ps.write_text(up.install_script(str(src), str(dst), 999999, str(tmp_path / "work"), [],
+                                    "x.exe"), encoding="utf-8-sig")
+    out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                          str(ps)], capture_output=True, timeout=120, text=True)
+    print(out.stdout, out.stderr)
     assert (dst / "standard_mapa_zasadnicza.json").read_text() == "nowy domyslny"
 
 
@@ -123,6 +129,16 @@ def test_help_menu_and_dialog():
     d = UpdateDialog(w, rel)
     assert d.manual          # z kodu źródłowego: tylko strona pobierania
     d.close()
+    # O programie: autor, licencja, adres repozytorium
+    from lasmap.gui.updater import AboutDialog
+    from lasmap import AUTHOR, REPO
+    from PySide6.QtWidgets import QLabel
+    a = AboutDialog(w, w.updater)
+    text = " ".join(l.text() for l in a.findChildren(QLabel))
+    assert AUTHOR in text and REPO in text and "Wszelkie prawa zastrzeżone" in text
+    menu = [x.text() for x in w.menuBar().actions()[0].menu().actions()]
+    assert menu[0].startswith("O programie")
+    a.close()
 
 
 def test_changelog_has_section_for_current_version():

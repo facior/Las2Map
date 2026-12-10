@@ -24,9 +24,10 @@ from . import REPO, __version__
 
 API = "https://api.github.com/repos/{repo}/releases/latest"
 UA = "LasMap-updater"
-# pliki obok exe, które użytkownik mógł zmienić -> ich domyślna kopia w paczce;
+# pliki obok exe, które użytkownik mógł zmienić -> ich domyślna kopia w folderze programu;
 # plik zostaje, jeśli różni się od domyślnego (czyli był edytowany)
-KEEP = {"standard_mapa_zasadnicza.json": r"_internal\lasmap\standard_mapa_zasadnicza.json"}
+KEEP = {"standard_mapa_zasadnicza.json":
+        os.path.join("_internal", "lasmap", "standard_mapa_zasadnicza.json")}
 
 
 @dataclass
@@ -148,15 +149,28 @@ def extract(zip_path: str, work: str) -> str:
     raise ValueError("W paczce nie ma LasMap.exe.")
 
 
-def install_script(src: str, dst: str, pid: int, work: str, exe: str = "LasMap.exe") -> str:
+def files_to_keep(dst: str) -> list[str]:
+    """Pliki użytkownika obok exe, których aktualizacja nie nadpisuje: istnieją
+    i różnią się od domyślnej kopii z obecnej wersji programu."""
+    keep = []
+    for name, default in KEEP.items():
+        mine, dflt = os.path.join(dst, name), os.path.join(dst, default)
+        if not os.path.isfile(mine):
+            continue
+        if os.path.isfile(dflt):
+            with open(mine, "rb") as a, open(dflt, "rb") as b:
+                if a.read() == b.read():
+                    continue                      # nieruszany -> dostanie nową wersję
+        keep.append(name)
+    return keep
+
+
+def install_script(src: str, dst: str, pid: int, work: str, keep: list[str],
+                   exe: str = "LasMap.exe") -> str:
     """Treść skryptu PowerShell podmieniającego pliki po zamknięciu programu."""
     def q(s):
         return "'" + s.replace("'", "''") + "'"
-    checks = "\n".join(
-        f"  if ((Test-Path -LiteralPath (Join-Path $dst {q(k)})) -and -not ((Test-Path -LiteralPath "
-        f"(Join-Path $dst {q(d)})) -and ((Get-FileHash (Join-Path $dst {q(k)})).Hash -eq "
-        f"(Get-FileHash (Join-Path $dst {q(d)})).Hash))) {{ $keep += {q(k)} }}"
-        for k, d in KEEP.items())
+    keep_ps = ", ".join(q(k) for k in keep)
     return f"""$ErrorActionPreference = 'Stop'
 $src = {q(src)}
 $dst = {q(dst)}
@@ -165,12 +179,11 @@ New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 try {{
   Wait-Process -Id {pid} -Timeout 120 -ErrorAction SilentlyContinue
   Start-Sleep -Milliseconds 500
-  $keep = @()
-{checks}
+  $keep = @({keep_ps})
   Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object {{
     $rel = $_.FullName.Substring($src.Length).TrimStart('\\')
+    if ($keep -contains $rel) {{ return }}
     $target = Join-Path $dst $rel
-    if (($keep -contains $rel) -and (Test-Path -LiteralPath $target)) {{ return }}
     New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
     Copy-Item -LiteralPath $_.FullName -Destination $target -Force
   }}
@@ -190,7 +203,7 @@ def start_install(zip_path: str, target: str) -> None:
     src = extract(zip_path, os.path.join(work, "paczka"))
     script = os.path.join(work, "aktualizuj.ps1")
     with open(script, "w", encoding="utf-8-sig") as f:
-        f.write(install_script(src, target, os.getpid(), work))
+        f.write(install_script(src, target, os.getpid(), work, files_to_keep(target)))
     flags = 0
     if sys.platform == "win32":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP

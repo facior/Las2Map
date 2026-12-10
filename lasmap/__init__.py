@@ -2,3 +2,6 @@
 __version__ = "0.6.0"
 # repozytorium z wydaniami (aktualizacje): "właściciel/nazwa"
 REPO = "facior/Las2Map"
+AUTHOR = "Łukasz Kubieniec"
+AUTHOR_GITHUB = "facior"
+COPYRIGHT = f"© 2026 {AUTHOR}. Wszelkie prawa zastrzeżone."

@@ -7,10 +7,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QDesktopServices
-from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QLabel, QMessageBox,
-                               QProgressBar, QPushButton, QTextBrowser, QVBoxLayout)
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
+                               QMessageBox, QProgressBar, QPushButton, QTextBrowser, QVBoxLayout)
 
-from .. import REPO, __version__
+from .. import AUTHOR, AUTHOR_GITHUB, COPYRIGHT, REPO, __version__
 from .. import update as up
 
 K_AUTO = "aktualizacje/przy_starcie"
@@ -161,6 +162,10 @@ class Updater(QObject):
         self.s = window.settings
         self._thread = self._check = None
         m = window.menuBar().addMenu("Pomoc")
+        about = QAction("O programie LasMap…", window)
+        about.triggered.connect(self.about)
+        m.addAction(about)
+        m.addSeparator()
         a = QAction("Sprawdź aktualizacje…", window)
         a.triggered.connect(lambda: self.check(silent=False))
         m.addAction(a)
@@ -173,9 +178,6 @@ class Updater(QObject):
             act = QAction(title, window)
             act.triggered.connect(lambda _=False, t=title, n=name: self.show_doc(t, n))
             m.addAction(act)
-        about = QAction("O programie", window)
-        about.triggered.connect(self.about)
-        m.addAction(about)
 
     def auto_enabled(self) -> bool:
         v = self.s.value(K_AUTO, True)
@@ -239,9 +241,57 @@ class Updater(QObject):
         dlg.exec()
 
     def about(self):
-        repo = f"https://github.com/{REPO}" if up.configured() else ""
-        QMessageBox.about(self.w, "O programie",
-                          f"<b>LasMap {__version__}</b><br>Chmura punktów → szkic mapy "
-                          f"zasadniczej.<br><br>"
-                          + (f'<a href="{repo}">{repo}</a><br><br>' if repo else "")
-                          + "Wszelkie prawa zastrzeżone — szczegóły w menu Pomoc → Licencja.")
+        AboutDialog(self.w, self).exec()
+
+
+LIBS = [("Qt for Python (PySide6)", "LGPL-3.0"), ("GDAL / pyogrio", "MIT"),
+        ("ezdxf", "MIT"), ("laspy, lazrs", "BSD / MIT"), ("NumPy, SciPy", "BSD"),
+        ("Shapely", "BSD"), ("Matplotlib", "PSF / BSD"), ("CSF (cloth simulation)", "Apache-2.0")]
+
+
+class AboutDialog(QDialog):
+    """O programie: wersja, autor, licencja, repozytorium."""
+
+    def __init__(self, parent, updater: "Updater"):
+        super().__init__(parent)
+        self.setWindowTitle("O programie LasMap")
+        self.resize(560, 520)
+        v = QVBoxLayout(self)
+        head = QHBoxLayout()
+        icon = Path(__file__).resolve().parent / "assets" / "lasmap.png"
+        if icon.is_file():
+            pic = QLabel()
+            pic.setPixmap(QPixmap(str(icon)).scaled(84, 84))
+            head.addWidget(pic)
+        repo = f"https://github.com/{REPO}"
+        title = QLabel(
+            f"<h2 style='margin:0'>LasMap {__version__}</h2>"
+            "Chmura punktów (.las) → szkic mapy zasadniczej<br>"
+            "DXF, DWG, DGN, PDF, PNG, GeoJSON, TXT")
+        head.addWidget(title, 1)
+        v.addLayout(head)
+        info = QLabel(
+            f"<p><b>Autor:</b> {AUTHOR} "
+            f"(<a href='https://github.com/{AUTHOR_GITHUB}'>github.com/{AUTHOR_GITHUB}</a>)</p>"
+            f"<p><b>Strona programu:</b> <a href='{repo}'>{repo}</a></p>"
+            f"<p><b>Licencja:</b> {COPYRIGHT}<br>"
+            "Wolno instalować i używać wydanych wersji, także zawodowo. Bez pisemnej zgody "
+            "autora nie wolno kopiować, rozpowszechniać, zmieniać ani sprzedawać programu "
+            "ani jego kodu. Program tworzy szkic wymagający weryfikacji przez uprawnionego "
+            "geodetę i jest dostarczany „tak jak jest”, bez gwarancji.</p>")
+        info.setWordWrap(True)
+        info.setOpenExternalLinks(True)
+        v.addWidget(info)
+        v.addWidget(QLabel("<b>Użyte biblioteki</b> (na własnych licencjach):"))
+        libs = QTextBrowser()
+        libs.setHtml("<br>".join(f"{n} — {lic}" for n, lic in LIBS))
+        libs.setMaximumHeight(140)
+        v.addWidget(libs)
+        bb = QDialogButtonBox()
+        b_lic = bb.addButton("Pełna licencja", QDialogButtonBox.ActionRole)
+        b_log = bb.addButton("Lista zmian", QDialogButtonBox.ActionRole)
+        b_ok = bb.addButton("Zamknij", QDialogButtonBox.AcceptRole)
+        b_lic.clicked.connect(lambda: updater.show_doc("Licencja", "LICENSE"))
+        b_log.clicked.connect(lambda: updater.show_doc("Lista zmian", "CHANGELOG.md"))
+        b_ok.clicked.connect(self.accept)
+        v.addWidget(bb)

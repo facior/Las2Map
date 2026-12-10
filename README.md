@@ -1,4 +1,4 @@
-# LasMap — chmura punktów (.las) → szkic mapy zasadniczej (DXF/DWG)
+# LasMap — chmura punktów (.las) → szkic mapy zasadniczej
 
 Program dla geodetów. Z chmury punktów ze skanera naziemnego lub mobilnego robi
 **szkic** mapy zasadniczej:
@@ -6,23 +6,24 @@ Program dla geodetów. Z chmury punktów ze skanera naziemnego lub mobilnego rob
 - przelicza chmurę z układu lokalnego skanera do PL-2000 (na punktach dostosowania),
 - wydziela grunt (chmury nie muszą być sklasyfikowane),
 - stawia **pikiety wysokościowe** — w siatce i w punktach charakterystycznych terenu,
-- rysuje **obrysy budynków** z kątami prostymi (oznaczone „do weryfikacji”),
+- rysuje **obrysy budynków** z kątami prostymi i opisem kondygnacji,
 - wykrywa **drzewa i słupy** (pionowy pień; drzewo ma koronę, słup nie),
 - rysuje **ogrodzenia** (cienkie pionowe ściany 0,2–2,2 m nad terenem, z narożnikami),
 - rysuje **krawężniki** (uskok terenu 6–30 cm, płasko po obu stronach),
 - rysuje **skarpy** (nachylenie ≥ 20°, różnica wysokości ≥ 0,5 m): górna i dolna
   krawędź oraz kreski (co druga krótsza),
-- zapisuje **DXF** (zawsze) i **DWG** (gdy zainstalowany darmowy ODA File Converter).
+- rysuje znakami według rozporządzenia o mapie zasadniczej, z ramką, godłem i objaśnieniami,
+- zapisuje **DXF** (zawsze) oraz do wyboru **DWG, DGN, PDF, PNG, GeoJSON** i listę pikiet **TXT**.
 
 To szkic do poprawienia w CAD, a nie gotowa mapa do PODGiK. Uzbrojenia podziemnego,
 atrybutów budynków itp. z chmury nie da się odczytać.
 
-## Wersja exe (bez instalowania Pythona)
+## Instalacja
 
 Pobierz `LasMap-<wersja>.zip` z zakładki **Releases** repozytorium
 [Las2Map](https://github.com/facior/Las2Map/releases/latest), rozpakuj w dowolnym
 miejscu (np. w `Dokumenty`, nie w `Program Files` — aktualizacja musi mieć prawo zapisu)
-i uruchom `LasMap\LasMap.exe`.
+i uruchom `LasMap\LasMap.exe`. Nie trzeba instalować niczego więcej.
 W tym samym folderze jest `lasmap-cli.exe` (wiersz poleceń, te same opcje co niżej)
 i `standard_mapa_zasadnicza.json` — nazwy warstw zmienia się w nim, program używa
 pliku leżącego obok exe. Nieoczekiwane błędy zapisują się w
@@ -32,48 +33,20 @@ pliku leżącego obok exe. Nieoczekiwane błędy zapisują się w
 nowsze, pokazuje listę zmian i po kliknięciu **Aktualizuj teraz** pobiera paczkę (sprawdza
 jej sumę SHA-256), zamyka się, podmienia pliki i uruchamia ponownie. Zmieniony przez Ciebie
 `standard_mapa_zasadnicza.json` zostaje; nieruszany dostaje nową wersję. Menu **Pomoc**:
-Sprawdź aktualizacje, wyłączenie sprawdzania przy starcie, Lista zmian, Licencja. Bez
+Sprawdź aktualizacje, wyłączenie sprawdzania przy starcie, Lista zmian, Licencja,
+O programie. Bez
 internetu program działa normalnie. Dziennik aktualizacji:
 `%LOCALAPPDATA%\LasMap\aktualizacja.log`.
 
-Budowa paczki (dla programisty): `python tools/build_exe.py` → `dist/LasMap-<wersja>.zip`.
-Ikona: `python tools/make_icon.py`.
-
-## Wydawanie nowej wersji (dla programisty)
-
-1. Podnieś `__version__` w `lasmap/__init__.py`.
-2. Dopisz na górze `CHANGELOG.md` sekcję `## [x.y.z] - data` — to są patchnotes,
-   które zobaczą użytkownicy w oknie aktualizacji.
-3. `git commit`, potem `git tag vx.y.z` i `git push origin main vx.y.z`.
-
-GitHub Actions (`.github/workflows/wydanie.yml`) uruchomi testy, zbuduje exe i opublikuje
-wydanie z paczką `LasMap-x.y.z.zip`, jej sumą `.sha256` i patchnotami. Tag musi się
-zgadzać z `__version__`, a sekcja w CHANGELOG musi istnieć — inaczej wydanie się nie
-utworzy. Testy przy każdym wypchnięciu na `main`: `.github/workflows/testy.yml`.
-
-## Licencja
-
-Wszelkie prawa zastrzeżone — patrz [LICENSE](LICENSE). Kod jest publicznie widoczny,
-ale to nie jest licencja open source: wolno instalować i używać wydanych wersji,
-nie wolno bez zgody kopiować, zmieniać ani rozpowszechniać.
-
-## Instalacja (z kodu źródłowego)
-
-Python 3.12 (Windows):
-
-```powershell
-python -m pip install -r requirements.txt
-```
-
-Do zapisu DWG: zainstaluj [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter)
-(darmowy). Program znajdzie go sam w `C:\Program Files\ODA\…`, albo wskaż ścieżkę w oknie.
-
 ## Użycie
 
-**Okno:** dwuklik `run_gui.pyw` (albo `python run_gui.pyw`). Wybierz chmurę — po kilku
+Do zapisu DWG potrzebny jest darmowy [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter).
+Program znajdzie go sam w `C:\Program Files\ODA\…`, albo wskaż ścieżkę w oknie.
+
+**Okno:** uruchom `LasMap.exe`. Wybierz chmurę — po kilku
 do kilkudziesięciu sekundach w zakładce **Chmura (układ lokalny)** pojawi się widok z góry
 (kolor = wysokość). Ewentualnie wskaż punkty dostosowania (niżej), kliknij **Generuj**.
-Po zakończeniu w zakładce **Wynik** pojawi się podgląd (cieniowany teren, pikiety,
+Po zakończeniu w zakładce **Teren i obiekty** pojawi się podgląd (cieniowany teren, pikiety,
 budynki), a po lewej raport.
 
 **Formaty zapisu** (ramka „Zapisz mapę jako”; DXF powstaje zawsze, pozostałe z niego):
@@ -111,7 +84,7 @@ lokalne odczytane np. w CloudCompare.
 **Linia poleceń:**
 
 ```powershell
-python -m lasmap "D:\pomiary\chmura.las" -o "D:\pomiary\mapa.dxf" --control punkty.txt --dwg
+lasmap-cli.exe "D:\pomiary\chmura.las" -o "D:\pomiary\mapa.dxf" --control punkty.txt --dwg
 ```
 
 Formaty: `--format dgn,pdf,png,geojson,txt` (DXF zawsze; `dwg` albo `--dwg` — DWG).
@@ -146,7 +119,7 @@ Znaki, kolory i grubości linii są wg **załącznika nr 4 do rozporządzenia MR
 2021 r. w sprawie BDOT500 i mapy zasadniczej (Dz.U. 2021 poz. 1385)**, zdefiniowane dla
 skali 1:500. W innych skalach znaki są pomniejszane o 25%, a linie 0,5 → 0,35 mm
 i 0,35 → 0,25 mm, jak każe rozporządzenie. Wszystko jest w
-`lasmap/standard_mapa_zasadnicza.json` i można to zmienić bez programowania (np. nazwy
+pliku `standard_mapa_zasadnicza.json` obok `LasMap.exe` i można to zmienić bez programowania (np. nazwy
 warstw pod C-Geo czy EWMAPA).
 
 | Obiekt (kod) | Warstwa | Znak |
@@ -184,7 +157,7 @@ z pliku domyślnego.
 ## Ograniczenia
 
 - Budynki rozpoznawane są po punktach ≥ 2 m nad terenem. Duże drzewa, wiaty, maszyny
-  mogą dać fałszywy budynek — dlatego wszystko jest „do weryfikacji”.
+  mogą dać fałszywy budynek — każdy wynik wymaga sprawdzenia.
 - Gdy chmura obejmuje wnętrze budynku, podłoga wygląda jak grunt — pikiety wewnątrz
   obrysów budynków są usuwane.
 - Drzewa i słupy: tylko obiekty z widocznym pniem na wysokości 1,0–1,6 m nad terenem.
@@ -193,17 +166,19 @@ z pliku domyślnego.
 - Ogrodzenia: odrzucane są linie z zajętym pasem obok (boki samochodów, krzewy,
   żywopłoty) — ogrodzenie tuż przy zaparkowanym aucie może zostać pominięte.
   Murki i ściany oporowe do 2,2 m też trafiają na warstwę ogrodzeń. Ściana, która ciągnie
-  się wyżej niż 2,5 m, trafia na `SCIANY_DO_WERYFIKACJI` (elewacja budynku).
+  się wyżej niż 2,5 m, trafia na `OTBU_kontur_otwarty` (elewacja budynku).
 - Krawężniki: wykrywane w miejscach z gęstym gruntem w chmurze; schody i progi
   dają podobny uskok — wymagają przejrzenia.
 - Skarpy i krawężniki wykrywane są tylko tam, gdzie punkty gruntu leżą gęsto. Daleko od
   stanowisk skanera (pojedyncze punkty) teren jest zgadywany i nic tam nie powstaje.
-- Ściany budynków bez zamkniętego obrysu (`SCIANY_DO_WERYFIKACJI`): budynek widziany tylko
+- Ściany budynków bez zamkniętego obrysu (`OTBU_kontur_otwarty`): budynek widziany tylko
   z jednej strony — trzeba go dorysować z innych źródeł.
 - Nagłówkowi pliku LAS program nie ufa (bywa wyzerowany) — zasięg liczy z punktów.
 
-## Testy
+## Autor i licencja
 
-```powershell
-python -m pytest -q
-```
+Autor: **Łukasz Kubieniec** ([@facior](https://github.com/facior)).
+
+Wszelkie prawa zastrzeżone — patrz [LICENSE](LICENSE). Kod jest publicznie widoczny,
+ale to nie jest licencja open source: wolno instalować i używać wydanych wersji,
+nie wolno bez zgody kopiować, zmieniać ani rozpowszechniać.
