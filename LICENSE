@@ -1,10 +1,10 @@
 LasMap (repozytorium Las2Map)
-Copyright (c) 2026 {{WLASCICIEL}}. Wszelkie prawa zastrzeżone.
+Copyright (c) 2026 Łukasz Kubieniec. Wszelkie prawa zastrzeżone.
 
 LICENCJA UŻYTKOWNIKA
 
 1. Program LasMap, jego kod źródłowy, dokumentacja i grafika (dalej: „Program”) są
-   chronione prawem autorskim. Właścicielem praw jest {{WLASCICIEL}} (dalej: „Autor”).
+   chronione prawem autorskim. Właścicielem praw jest Łukasz Kubieniec (dalej: „Autor”).
 
 2. Udostępnienie kodu źródłowego w publicznym repozytorium nie oznacza udzielenia
    licencji open source. Wolno go przeglądać w serwisie GitHub.
@@ -38,7 +38,7 @@ LICENCJA UŻYTKOWNIKA
 
 ENGLISH SUMMARY (the Polish text above prevails)
 
-Copyright (c) 2026 {{WLASCICIEL}}. All rights reserved. The source code is publicly
+Copyright (c) 2026 Łukasz Kubieniec. All rights reserved. The source code is publicly
 viewable but is NOT open source. You may install and use official releases free of
 charge. You may not copy, redistribute, modify, sell or create derivative works without
 written permission. Provided "as is", without warranty. Third-party libraries remain

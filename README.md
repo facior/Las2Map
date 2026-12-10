@@ -20,7 +20,7 @@ atrybutów budynków itp. z chmury nie da się odczytać.
 ## Wersja exe (bez instalowania Pythona)
 
 Pobierz `LasMap-<wersja>.zip` z zakładki **Releases** repozytorium
-[Las2Map](https://github.com/{{OWNER}}/Las2Map/releases/latest), rozpakuj w dowolnym
+[Las2Map](https://github.com/facior/Las2Map/releases/latest), rozpakuj w dowolnym
 miejscu (np. w `Dokumenty`, nie w `Program Files` — aktualizacja musi mieć prawo zapisu)
 i uruchom `LasMap\LasMap.exe`.
 W tym samym folderze jest `lasmap-cli.exe` (wiersz poleceń, te same opcje co niżej)
