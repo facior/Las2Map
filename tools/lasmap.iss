@@ -58,7 +58,9 @@ Name: "desktopicon"; Description: "Skrót na pulpicie"; GroupDescription: "Skró
 Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
-Source: "{#SrcDir}\*"; DestDir: "{app}"; Excludes: "standard_mapa_zasadnicza.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+; "\nazwa" = tylko plik w głównym folderze (bez "\" wykluczyłoby też domyślny plik
+; w _internal\lasmap, którego program potrzebuje)
+Source: "{#SrcDir}\*"; DestDir: "{app}"; Excludes: "\standard_mapa_zasadnicza.json"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; plik standardu edytowany przez użytkownika zostaje (nieruszany usuwa [Code] przed instalacją)
 Source: "{#SrcDir}\standard_mapa_zasadnicza.json"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 

@@ -48,6 +48,9 @@ jobs:
       - name: Budowa exe, paczki ZIP i instalatora
         run: python tools/build_exe.py dist --setup
 
+      - name: Próba instalatora (instalacja, wszystkie pliki, generowanie mapy)
+        run: python tools/check_setup.py dist/Las2Map-${{ env.VERSION }}-setup.exe dist/Las2Map dwg,pdf
+
       - name: Sumy kontrolne
         shell: pwsh
         run: |
