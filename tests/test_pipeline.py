@@ -100,3 +100,14 @@ def test_pipeline_dwg_libredwg(tmp_path, synth_las):
     r = run_pipeline(str(synth_las), str(tmp_path / "m.dxf"), Params(), formats={"dwg"})
     assert open(r.files["dwg"], "rb").read(6) == b"AC1032"
     assert "(LibreDWG)" in r.report
+
+
+def test_cli_report_on_console_without_polish_letters(tmp_path, synth_las, monkeypatch):
+    """Angielski Windows + przekierowanie wyjścia = cp1252: raport nie może wywrócić CLI."""
+    import io
+    import sys
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    main([str(synth_las), "-o", str(tmp_path / "mapa.dxf")])
+    sys.stdout.flush()
+    assert b"DXF" in raw.getvalue() and (tmp_path / "mapa.dxf").exists()

@@ -23,6 +23,8 @@ na GitHubie i do okna aktualizacji w programie.
   _internal\lasmap\standard_mapa_zasadnicza.json”): instalator pomijał domyślny plik
   standardu. Aktualizacja do 0.6.2 go przywraca; Twój plik standardu obok programu
   zostaje bez zmian.
+- `las2map-cli.exe` nie przerywa pracy przy wypisywaniu raportu z polskimi znakami,
+  gdy konsola ich nie obsługuje (np. angielski Windows z przekierowaniem wyjścia).
 - Każde wydanie przed publikacją jest instalowane na próbę i generuje mapę testową.
 
 ## [0.6.1] - 2026-12-10
