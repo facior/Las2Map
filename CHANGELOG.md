@@ -3,6 +3,16 @@
 Każda wersja ma tu swoją sekcję `## [x.y.z] - data`. Treść sekcji trafia do opisu wydania
 na GitHubie i do okna aktualizacji w programie.
 
+## [0.6.3] - 2026-12-10
+
+### Poprawki
+- Sprawdzanie aktualizacji działa także wtedy, gdy GitHub ogranicza zapytania
+  (60 na godzinę z jednego adresu — np. wiele komputerów w jednej sieci) albo sieć
+  blokuje jego API: program sprawdza wtedy zwykłą stronę github.com.
+- Gdy sprawdzenie się nie uda, komunikat podaje prawdziwą przyczynę i link do ręcznego
+  pobrania; przyczyna trafia też do `%LOCALAPPDATA%\Las2Map\aktualizacja.log`.
+- Dłuższy czas oczekiwania na odpowiedź GitHuba (wolne łącza).
+
 ## [0.6.2] - 2026-12-10
 
 ### Poprawki

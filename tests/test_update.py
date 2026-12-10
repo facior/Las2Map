@@ -211,3 +211,56 @@ def test_spawn_script_really_starts_and_outlives_parent(tmp_path):
             break
         time.sleep(0.2)
     assert marker.exists()
+
+
+class _Resp:
+    def __init__(self, url, body=b""):
+        self.url, self.body = url, body
+
+    def geturl(self):
+        return self.url
+
+    def read(self, *a):
+        b, self.body = self.body, b""
+        return b
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_latest_release_falls_back_to_web_when_api_limited(monkeypatch):
+    import urllib.error
+    changelog = "# Zmiany\n\n## [0.6.3] - 2026-12-10\n\n### Poprawki\n- Coś.\n\n## [0.6.2] - x\n- stare\n"
+
+    def fake_get(url, timeout):
+        if "api.github.com" in url:
+            raise urllib.error.HTTPError(url, 403, "rate limit", {}, None)
+        if url.endswith("/releases/latest"):
+            return _Resp("https://github.com/facior/Las2Map/releases/tag/v0.6.3")
+        if "raw.githubusercontent.com" in url:
+            assert "/v0.6.3/" in url
+            return _Resp(url, changelog.encode("utf-8"))
+        raise AssertionError(url)
+    monkeypatch.setattr(up, "_get", fake_get)
+    monkeypatch.setattr(up, "_log", lambda m: None)
+    r = up.latest_release("facior/Las2Map")
+    assert r.version == "0.6.3" and "Coś." in r.notes and "stare" not in r.notes
+    assert r.setup_url == ("https://github.com/facior/Las2Map/releases/download/v0.6.3/"
+                           "Las2Map-0.6.3-setup.exe")
+    assert r.setup_sha_url.endswith("Las2Map-0.6.3-setup.exe.sha256")
+    assert r.zip_url.endswith("/v0.6.3/Las2Map-0.6.3.zip") and up.last_error == ""
+
+
+def test_latest_release_reports_cause_when_offline(monkeypatch):
+    import urllib.error
+
+    def fake_get(url, timeout):
+        raise urllib.error.URLError("getaddrinfo failed")
+    monkeypatch.setattr(up, "_get", fake_get)
+    logged = []
+    monkeypatch.setattr(up, "_log", logged.append)
+    assert up.latest_release("facior/Las2Map") is None
+    assert "brak połączenia z GitHubem" in up.last_error and logged

@@ -25,6 +25,11 @@ from dataclasses import dataclass
 from . import REPO, __version__
 
 API = "https://api.github.com/repos/{repo}/releases/latest"
+# zapasowo bez API (limit 60 zapytań/h z jednego IP, blokady api.github.com w sieciach firm)
+WEB_LATEST = "https://github.com/{repo}/releases/latest"
+WEB_ASSET = "https://github.com/{repo}/releases/download/v{v}/{name}"
+RAW_CHANGELOG = "https://raw.githubusercontent.com/{repo}/v{v}/CHANGELOG.md"
+last_error = ""                 # przyczyna ostatniego nieudanego sprawdzenia (dla okna)
 UA = "Las2Map-updater"
 # pliki obok exe, które użytkownik mógł zmienić -> ich domyślna kopia w folderze programu;
 # plik zostaje, jeśli różni się od domyślnego (czyli był edytowany)
@@ -84,14 +89,80 @@ def parse_release(data: dict) -> Release:
                    setup_sha_url=sha_of(s))
 
 
-def latest_release(repo: str = REPO, timeout: float = 6.0) -> Release | None:
-    """Najnowsze wydanie albo None (brak repozytorium, brak sieci, brak wydań)."""
+def changelog_section(version: str, text: str) -> str:
+    m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text,
+                  re.M | re.S)
+    return m.group(1).strip() if m else ""
+
+
+def release_from_web(repo: str, final_url: str, changelog: str = "") -> Release:
+    """Wydanie odczytane bez API: adres strony po przekierowaniu (…/releases/tag/v1.2.3)
+    i stałe nazwy plików wydania."""
+    m = re.search(r"/releases/tag/v?([0-9][^/?#]*)", final_url)
+    if not m:
+        raise ValueError(f"Brak wydań na GitHubie ({final_url}).")
+    v = m.group(1)
+
+    def a(name):
+        return WEB_ASSET.format(repo=repo, v=v, name=name)
+    return Release(version=v, notes=changelog_section(v, changelog), page=final_url,
+                   zip_url=a(f"Las2Map-{v}.zip"), sha_url=a(f"Las2Map-{v}.zip.sha256"),
+                   setup_url=a(f"Las2Map-{v}-setup.exe"),
+                   setup_sha_url=a(f"Las2Map-{v}-setup.exe.sha256"))
+
+
+def _describe(e: Exception) -> str:
+    import urllib.error
+    if isinstance(e, urllib.error.HTTPError):
+        if e.code in (403, 429):
+            return f"GitHub chwilowo ogranicza zapytania (HTTP {e.code})"
+        return f"GitHub odpowiedział błędem HTTP {e.code}"
+    if isinstance(e, urllib.error.URLError):
+        return f"brak połączenia z GitHubem ({e.reason})"
+    return f"{type(e).__name__}: {e}"
+
+
+def _log(msg: str) -> None:
+    try:
+        d = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Las2Map")
+        os.makedirs(d, exist_ok=True)
+        import datetime
+        with open(os.path.join(d, "aktualizacja.log"), "a", encoding="utf-8") as f:
+            f.write(f"{datetime.datetime.now():%Y-%m-%dT%H:%M:%S} {msg}\n")
+    except OSError:
+        pass
+
+
+def latest_release(repo: str = REPO, timeout: float = 15.0) -> Release | None:
+    """Najnowsze wydanie albo None (brak repozytorium, brak sieci, brak wydań).
+    Najpierw API GitHuba, przy błędzie zwykła strona github.com. Przyczynę błędu
+    zostawia w update.last_error i w dzienniku aktualizacji."""
+    global last_error
+    last_error = ""
     if not configured(repo):
         return None
     try:
         with _get(API.format(repo=repo), timeout) as r:
             return parse_release(json.load(r))
-    except Exception:  # noqa: BLE001 — brak sieci nie może psuć programu
+    except Exception as e:  # noqa: BLE001 — brak sieci nie może psuć programu
+        api_err = _describe(e)
+    try:
+        with _get(WEB_LATEST.format(repo=repo), timeout) as r:
+            final = r.geturl()
+        v = re.search(r"/tag/v?([^/?#]+)", final)
+        notes = ""
+        if v:
+            try:
+                with _get(RAW_CHANGELOG.format(repo=repo, v=v.group(1)), timeout) as r:
+                    notes = r.read().decode("utf-8", "replace")
+            except Exception:  # noqa: BLE001 — bez listy zmian też można zaktualizować
+                pass
+        rel = release_from_web(repo, final, notes)
+        _log(f"API: {api_err}; wydanie {rel.version} odczytane ze strony github.com")
+        return rel
+    except Exception as e:  # noqa: BLE001
+        last_error = f"{api_err}; strona github.com: {_describe(e)}"
+        _log(f"Nie udało się sprawdzić aktualizacji: {last_error}")
         return None
 
 
