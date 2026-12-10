@@ -18,12 +18,15 @@ def main():
     out = dist / "LasMap"
     shutil.copy2(ROOT / "lasmap" / "standard_mapa_zasadnicza.json", out)
     shutil.copy2(ROOT / "README.md", out / "README.md")
+    shutil.copy2(ROOT / "LICENSE", out / "LICENSE.txt")
+    shutil.copy2(ROOT / "CHANGELOG.md", out / "CHANGELOG.md")
     (out / "CZYTAJ.txt").write_text(
         f"LasMap {__version__}\n\n"
         "Uruchomienie: dwuklik LasMap.exe (nie trzeba instalować Pythona).\n"
         "Wiersz poleceń: lasmap-cli.exe chmura.las -o mapa.dxf\n"
         "Nazwy warstw: standard_mapa_zasadnicza.json (edytowalny).\n"
         "Zapis DWG: zainstaluj darmowy ODA File Converter.\n"
+        "Licencja: LICENSE.txt. Lista zmian: CHANGELOG.md. Aktualizacje: menu Pomoc.\n"
         "Instrukcja: README.md. Błędy programu zapisują się w %LOCALAPPDATA%\\LasMap\\blad.log\n",
         encoding="utf-8")
     z = shutil.make_archive(str(dist / f"LasMap-{__version__}"), "zip",

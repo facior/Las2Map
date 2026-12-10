@@ -19,11 +19,10 @@ from shapely.geometry import LineString, Polygon
 from .sheet import sheets_500
 
 DEFAULT_STD = Path(__file__).resolve().parent.parent / "standard_mapa_zasadnicza.json"
-if getattr(sys, "frozen", False):
-    # wersja exe: plik standardu obok LasMap.exe, żeby dało się go edytować
-    _beside = Path(sys.executable).resolve().parent / "standard_mapa_zasadnicza.json"
-    if _beside.is_file():
-        DEFAULT_STD = _beside
+# wersja exe: plik standardu obok LasMap.exe — użytkownik może go edytować, a aktualizacja
+# go nie nadpisuje; ustawień, których w nim brak, szuka się w pliku domyślnym z programu
+BESIDE_STD = (Path(sys.executable).resolve().parent / "standard_mapa_zasadnicza.json"
+              if getattr(sys, "frozen", False) else None)
 
 BYBLOCK = 0
 LW_BYBLOCK = -2
@@ -35,13 +34,14 @@ def load_standard(path: str | None = None) -> dict:
     nowych sekcji dalej działają)."""
     with open(DEFAULT_STD, encoding="utf-8") as f:
         std = json.load(f)
-    if path:
-        with open(path, encoding="utf-8") as f:
-            for k, v in json.load(f).items():
-                if isinstance(v, dict) and isinstance(std.get(k), dict):
-                    std[k].update(v)
-                else:
-                    std[k] = v
+    for p in (BESIDE_STD, path):
+        if p and Path(p).is_file() and Path(p).resolve() != DEFAULT_STD:
+            with open(p, encoding="utf-8") as f:
+                for k, v in json.load(f).items():
+                    if isinstance(v, dict) and isinstance(std.get(k), dict):
+                        std[k].update(v)
+                    else:
+                        std[k] = v
     return std
 
 

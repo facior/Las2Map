@@ -7,6 +7,8 @@ ICON = str(ROOT / "lasmap" / "gui" / "assets" / "lasmap.ico")
 datas = [
     (str(ROOT / "lasmap" / "standard_mapa_zasadnicza.json"), "lasmap"),
     (str(ROOT / "lasmap" / "gui" / "assets" / "lasmap.png"), "lasmap/gui/assets"),
+    (str(ROOT / "CHANGELOG.md"), "."),        # menu Pomoc -> Lista zmian
+    (str(ROOT / "LICENSE"), "."),             # menu Pomoc -> Licencja
 ]
 binaries = (collect_dynamic_libs("lazrs") + collect_dynamic_libs("CSF")
             + collect_dynamic_libs("pyogrio"))

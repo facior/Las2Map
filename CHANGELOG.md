@@ -1,0 +1,59 @@
+# Zmiany (patchnotes)
+
+Każda wersja ma tu swoją sekcję `## [x.y.z] - data`. Treść sekcji trafia do opisu wydania
+na GitHubie i do okna aktualizacji w programie.
+
+## [0.6.0] - 2026-12-10
+
+### Nowe
+- Program sam sprawdza przy starcie, czy na GitHubie jest nowsza wersja. Pokazuje listę
+  zmian i po kliknięciu „Aktualizuj” pobiera ją, podmienia pliki i uruchamia się ponownie.
+  Paczka jest sprawdzana sumą SHA-256. Zmieniony przez Ciebie plik
+  `standard_mapa_zasadnicza.json` zostaje, nieruszany dostaje nową wersję.
+- Menu „Pomoc”: Sprawdź aktualizacje, wyłączenie sprawdzania przy starcie, Lista zmian,
+  Licencja, O programie.
+- Plik licencji `LICENSE.txt` i ta lista zmian w paczce programu.
+
+### Poprawki
+- Starszy plik standardu obok programu nie psuje zapisu, gdy nowa wersja dodaje
+  w nim ustawienia — brakujące biorą się z domyślnego.
+
+## [0.5.0] - 2026-12-10
+
+### Nowe
+- Zapis do **DGN** (MicroStation, format V7). Warstwy są zapisywane jako poziomy 1–63,
+  ich spis trafia do pliku `_poziomy_dgn.txt`.
+
+## [0.4.0] - 2026-12-09
+
+### Nowe
+- Wygląd mapy według załącznika nr 4 do rozporządzenia w sprawie BDOT500 i mapy
+  zasadniczej (Dz.U. 2021 poz. 1385): znaki, kolory i grubości linii dla pikiet,
+  budynków, drzew, słupów, ogrodzeń, krawężników i skarp.
+- Opis budynku: „?” (rodzaj do uzupełnienia) i szacowana liczba kondygnacji.
+- Ramka z krzyżami siatki co 10 cm, opisy współrzędnych, skala, godło arkusza 1:500
+  i objaśnienia znaków.
+
+### Zmiany
+- Warstwy mają nazwy z kodami obiektów, np. `OTBU_budynek`, `OTZL_drzewo`.
+- Z rysunku zniknął roboczy napis „do weryfikacji”.
+
+## [0.3.0] - 2026-12-09
+
+### Nowe
+- Wybór formatów zapisu: DWG, PDF w skali mapy, PNG, GeoJSON, TXT pikiet (DXF zawsze).
+- Zakładka „Mapa” z podglądem zapisanego rysunku i przycisk „Pokaż pliki”.
+
+## [0.2.0] - 2026-12-09
+
+### Nowe
+- Wskazywanie punktów dostosowania myszą na podglądzie chmury.
+- Drzewa, słupy, ogrodzenia, ściany budynków, krawężniki i skarpy.
+- Wersja exe z ikoną — bez instalowania Pythona.
+
+## [0.1.0] - 2026-12-09
+
+### Nowe
+- Pierwsza wersja: chmura LAS/LAZ → pikiety i obrysy budynków w DXF (oraz DWG przez
+  ODA File Converter), transformacja do PL-2000 z punktów dostosowania, okno programu
+  i wiersz poleceń.

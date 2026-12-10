@@ -10,7 +10,7 @@ from scipy import ndimage
 from PySide6.QtCore import QObject, QSettings, QThread, Qt, QUrl, Signal
 from PySide6.QtGui import (QBrush, QColor, QDesktopServices, QIcon, QImage, QPainterPath, QPen, QPixmap,
                            QPolygonF, QPainter)
-from PySide6.QtCore import QPointF, QRectF
+from PySide6.QtCore import QPointF, QRectF, QTimer
 from PySide6.QtWidgets import (QApplication, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QGraphicsEllipseItem, QGraphicsItem, QGraphicsScene,
                                QGraphicsView, QGroupBox, QHBoxLayout,
@@ -28,6 +28,7 @@ from ..core.export import FORMATS
 from ..core.overview import build_overview, sample_points
 from ..core.transform import load_control_points, save_control_points
 from .control import ControlTable, PickView
+from .updater import Updater
 from ezdxf.addons.drawing import Frontend, RenderContext
 from ezdxf.addons.drawing.config import BackgroundPolicy, Configuration
 from ezdxf.addons.drawing.pyqt import PyQtBackend
@@ -275,6 +276,11 @@ class MainWindow(QMainWindow):
         split.setSizes([560, 1040])
         self.setCentralWidget(split)
         self._load_settings()
+        self.updater = Updater(self)
+
+    def is_busy(self) -> bool:
+        """Trwa generowanie mapy (aktualizacja musi poczekać)."""
+        return self.btn_stop.isEnabled()
         self.on_table_changed()
         self.load_overview()
 
@@ -701,6 +707,8 @@ def main():
         app.setWindowIcon(QIcon(ICON))
     w = MainWindow()
     w.show()
+    if w.updater.auto_enabled():
+        QTimer.singleShot(2000, lambda: w.updater.check(silent=True))
     sys.exit(app.exec())
 
 

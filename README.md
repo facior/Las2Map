@@ -19,14 +19,43 @@ atrybutów budynków itp. z chmury nie da się odczytać.
 
 ## Wersja exe (bez instalowania Pythona)
 
-Rozpakuj `LasMap-0.5.0.zip` w dowolnym miejscu i uruchom `LasMap\LasMap.exe`.
+Pobierz `LasMap-<wersja>.zip` z zakładki **Releases** repozytorium
+[Las2Map](https://github.com/{{OWNER}}/Las2Map/releases/latest), rozpakuj w dowolnym
+miejscu (np. w `Dokumenty`, nie w `Program Files` — aktualizacja musi mieć prawo zapisu)
+i uruchom `LasMap\LasMap.exe`.
 W tym samym folderze jest `lasmap-cli.exe` (wiersz poleceń, te same opcje co niżej)
 i `standard_mapa_zasadnicza.json` — nazwy warstw zmienia się w nim, program używa
 pliku leżącego obok exe. Nieoczekiwane błędy zapisują się w
 `%LOCALAPPDATA%\LasMap\blad.log`.
 
+**Aktualizacje.** Przy starcie program sprawdza najnowsze wydanie na GitHubie. Gdy jest
+nowsze, pokazuje listę zmian i po kliknięciu **Aktualizuj teraz** pobiera paczkę (sprawdza
+jej sumę SHA-256), zamyka się, podmienia pliki i uruchamia ponownie. Zmieniony przez Ciebie
+`standard_mapa_zasadnicza.json` zostaje; nieruszany dostaje nową wersję. Menu **Pomoc**:
+Sprawdź aktualizacje, wyłączenie sprawdzania przy starcie, Lista zmian, Licencja. Bez
+internetu program działa normalnie. Dziennik aktualizacji:
+`%LOCALAPPDATA%\LasMap\aktualizacja.log`.
+
 Budowa paczki (dla programisty): `python tools/build_exe.py` → `dist/LasMap-<wersja>.zip`.
 Ikona: `python tools/make_icon.py`.
+
+## Wydawanie nowej wersji (dla programisty)
+
+1. Podnieś `__version__` w `lasmap/__init__.py`.
+2. Dopisz na górze `CHANGELOG.md` sekcję `## [x.y.z] - data` — to są patchnotes,
+   które zobaczą użytkownicy w oknie aktualizacji.
+3. `git commit`, potem `git tag vx.y.z` i `git push origin main vx.y.z`.
+
+GitHub Actions (`.github/workflows/wydanie.yml`) uruchomi testy, zbuduje exe i opublikuje
+wydanie z paczką `LasMap-x.y.z.zip`, jej sumą `.sha256` i patchnotami. Tag musi się
+zgadzać z `__version__`, a sekcja w CHANGELOG musi istnieć — inaczej wydanie się nie
+utworzy. Testy przy każdym wypchnięciu na `main`: `.github/workflows/testy.yml`.
+
+## Licencja
+
+Wszelkie prawa zastrzeżone — patrz [LICENSE](LICENSE). Kod jest publicznie widoczny,
+ale to nie jest licencja open source: wolno instalować i używać wydanych wersji,
+nie wolno bez zgody kopiować, zmieniać ani rozpowszechniać.
 
 ## Instalacja (z kodu źródłowego)
 

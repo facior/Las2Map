@@ -1,0 +1,55 @@
+name: Wydanie
+
+# Nowa wersja: podnieś __version__ w lasmap/__init__.py, dopisz sekcję w CHANGELOG.md,
+# potem:  git tag v0.7.0  &&  git push origin v0.7.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  wydanie:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+
+      - name: Zgodność tagu z wersją programu
+        shell: pwsh
+        run: |
+          $v = python -c "import lasmap; print(lasmap.__version__)"
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} nie pasuje do __version__ = $v" }
+          "VERSION=$v" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Patchnotes z CHANGELOG.md
+        run: python tools/changelog_section.py ${{ github.ref_name }} > notes.md
+
+      - run: python -m pytest -q
+
+      - name: Budowa exe
+        run: python tools/build_exe.py
+
+      - name: Suma kontrolna
+        shell: pwsh
+        run: |
+          $zip = "dist/LasMap-$env:VERSION.zip"
+          $h = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$h  LasMap-$env:VERSION.zip" | Out-File -Encoding ascii -NoNewline "$zip.sha256"
+
+      - name: Publikacja wydania
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" `
+            "dist/LasMap-$env:VERSION.zip" "dist/LasMap-$env:VERSION.zip.sha256" `
+            --title "LasMap $env:VERSION" --notes-file notes.md

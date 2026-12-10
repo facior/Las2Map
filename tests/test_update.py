@@ -1,0 +1,138 @@
+import io
+import json
+import os
+import zipfile
+
+import pytest
+
+from lasmap import update as up
+
+
+def test_versions():
+    assert up.parse_version("v0.10.2") == (0, 10, 2)
+    assert up.is_newer("0.10.0", "0.9.9")
+    assert not up.is_newer("v0.6.0", "0.6.0")
+    assert not up.is_newer("", "0.6.0")
+    assert not up.configured("{{OWNER}}/Las2Map") and up.configured("ktos/Las2Map")
+
+
+def test_parse_release_picks_zip_and_sha():
+    data = {"tag_name": "v0.7.0", "body": "## Nowe\n- coś", "html_url": "https://x/r",
+            "assets": [{"name": "LasMap-0.7.0.zip", "browser_download_url": "https://x/z"},
+                       {"name": "LasMap-0.7.0.zip.sha256", "browser_download_url": "https://x/s"}]}
+    r = up.parse_release(data)
+    assert (r.version, r.zip_url, r.sha_url) == ("0.7.0", "https://x/z", "https://x/s")
+    assert "coś" in r.notes
+
+
+def test_latest_release_offline_returns_none(monkeypatch):
+    def boom(*a, **k):
+        raise OSError("brak sieci")
+    monkeypatch.setattr(up, "_get", boom)
+    assert up.latest_release("ktos/Las2Map") is None
+
+
+def test_verify_sha(tmp_path):
+    f = tmp_path / "a.zip"
+    f.write_bytes(b"abc")
+    up.verify(str(f), up.sha256(str(f)) + "  a.zip\n")
+    with pytest.raises(ValueError):
+        up.verify(str(f), "0" * 64)
+
+
+def test_extract_finds_exe_and_rejects_escape(tmp_path):
+    z = tmp_path / "p.zip"
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr("LasMap/LasMap.exe", b"MZ")
+        zf.writestr("LasMap/_internal/x.dll", b"x")
+    assert up.extract(str(z), str(tmp_path / "w")).endswith("LasMap")
+    bad = tmp_path / "bad.zip"
+    with zipfile.ZipFile(bad, "w") as zf:
+        zf.writestr("../zly.exe", b"x")
+    with pytest.raises(ValueError):
+        up.extract(str(bad), str(tmp_path / "w2"))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell na Windows")
+def test_install_script_copies_and_keeps_user_standard(tmp_path):
+    """Skrypt podmiany: nowe pliki skopiowane, własny standard użytkownika zostaje."""
+    import subprocess
+    src = tmp_path / "work" / "paczka" / "LasMap"
+    (src / "_internal").mkdir(parents=True)
+    (src / "_internal" / "lib.dll").write_text("nowa")
+    (src / "standard_mapa_zasadnicza.json").write_text("domyslny")
+    (src / "CHANGELOG.md").write_text("nowe zmiany")
+    dst = tmp_path / "program ąę"
+    (dst / "_internal").mkdir(parents=True)
+    (dst / "_internal" / "lib.dll").write_text("stara")
+    (dst / "standard_mapa_zasadnicza.json").write_text("moj")
+    script = up.install_script(str(src), str(dst), pid=999999, work=str(tmp_path / "work"),
+                               exe="nie_ma.exe")
+    ps = tmp_path / "s.ps1"
+    ps.write_text(script, encoding="utf-8-sig")
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps)],
+                   capture_output=True, timeout=120)
+    assert (dst / "_internal" / "lib.dll").read_text() == "nowa"
+    assert (dst / "CHANGELOG.md").read_text() == "nowe zmiany"
+    assert (dst / "standard_mapa_zasadnicza.json").read_text() == "moj"
+    assert not (tmp_path / "work").exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell na Windows")
+def test_install_script_replaces_unedited_standard(tmp_path):
+    """Nieedytowany standard (taki jak domyślny ze starej wersji) dostaje nową treść."""
+    import subprocess
+    src = tmp_path / "work" / "LasMap"
+    (src / "_internal" / "lasmap").mkdir(parents=True)
+    (src / "standard_mapa_zasadnicza.json").write_text("nowy domyslny")
+    (src / "_internal" / "lasmap" / "standard_mapa_zasadnicza.json").write_text("nowy domyslny")
+    dst = tmp_path / "prog"
+    (dst / "_internal" / "lasmap").mkdir(parents=True)
+    (dst / "standard_mapa_zasadnicza.json").write_text("stary domyslny")
+    (dst / "_internal" / "lasmap" / "standard_mapa_zasadnicza.json").write_text("stary domyslny")
+    ps = tmp_path / "s.ps1"
+    ps.write_text(up.install_script(str(src), str(dst), 999999, str(tmp_path / "work"), "x.exe"),
+                  encoding="utf-8-sig")
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps)],
+                   capture_output=True, timeout=120)
+    assert (dst / "standard_mapa_zasadnicza.json").read_text() == "nowy domyslny"
+
+
+def test_old_beside_standard_merged_with_default(tmp_path, monkeypatch):
+    """Stary plik standardu obok exe (bez nowych sekcji) nie psuje zapisu."""
+    from lasmap.core import dxf_out
+    old = tmp_path / "standard_mapa_zasadnicza.json"
+    old.write_text(json.dumps({"pikieta": {"layer": "MOJE_PIKIETY", "color": 7}}), encoding="utf-8")
+    monkeypatch.setattr(dxf_out, "BESIDE_STD", old)
+    std = dxf_out.load_standard()
+    assert std["pikieta"]["layer"] == "MOJE_PIKIETY"
+    assert std["pikieta"]["rgb"] == [0, 0, 0] and "ramka" in std
+
+
+def test_help_menu_and_dialog():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from lasmap.gui.app import MainWindow
+    app = QApplication.instance() or QApplication([])
+    w = MainWindow("LasMapTest")
+    titles = [a.text() for a in w.menuBar().actions()]
+    assert "Pomoc" in titles
+    from lasmap.gui.updater import UpdateDialog, doc_path
+    assert doc_path("CHANGELOG.md") is not None and doc_path("LICENSE") is not None
+    rel = up.Release("9.9.9", "## Nowe\n- test", "https://x", None, None)
+    d = UpdateDialog(w, rel)
+    assert d.manual          # z kodu źródłowego: tylko strona pobierania
+    d.close()
+
+
+def test_changelog_has_section_for_current_version():
+    """Wydanie na GitHubie wymaga patchnotes dla bieżącej wersji."""
+    import sys
+    from pathlib import Path
+    from lasmap import __version__
+    root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root / "tools"))
+    from changelog_section import section
+    text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    notes = section("v" + __version__, text)
+    assert notes.strip() and "## [" not in notes

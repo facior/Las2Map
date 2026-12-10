@@ -1,0 +1,45 @@
+LasMap (repozytorium Las2Map)
+Copyright (c) 2026 {{WLASCICIEL}}. Wszelkie prawa zastrzeżone.
+
+LICENCJA UŻYTKOWNIKA
+
+1. Program LasMap, jego kod źródłowy, dokumentacja i grafika (dalej: „Program”) są
+   chronione prawem autorskim. Właścicielem praw jest {{WLASCICIEL}} (dalej: „Autor”).
+
+2. Udostępnienie kodu źródłowego w publicznym repozytorium nie oznacza udzielenia
+   licencji open source. Wolno go przeglądać w serwisie GitHub.
+
+3. Autor udziela nieodpłatnej, niewyłącznej i niezbywalnej licencji na instalowanie
+   i używanie Programu w postaci wydanej przez Autora (paczka z zakładki „Releases”)
+   do własnych prac, także zawodowych.
+
+4. Bez pisemnej zgody Autora nie wolno:
+   a) kopiować ani rozpowszechniać Programu lub jego części, w tym kodu źródłowego,
+      poza instalacją na własnych komputerach;
+   b) zmieniać, tłumaczyć ani tworzyć utworów zależnych na podstawie Programu;
+   c) sprzedawać, wynajmować, udostępniać odpłatnie ani dołączać Programu do innych
+      produktów;
+   d) usuwać informacji o prawach autorskich.
+
+5. Program tworzy szkic mapy wymagający weryfikacji przez uprawnionego geodetę.
+   Program jest dostarczany „tak jak jest”, bez gwarancji przydatności do określonego
+   celu. Autor nie odpowiada za szkody wynikłe z użycia Programu ani z wykorzystania
+   wygenerowanych map, w granicach dopuszczalnych przez prawo.
+
+6. Program korzysta z bibliotek innych autorów na ich własnych licencjach (m.in. Qt for
+   Python/PySide6 – LGPL-3.0, GDAL – MIT, ezdxf – MIT, laspy – BSD, NumPy, SciPy,
+   Shapely – BSD, Matplotlib – PSF/BSD, CSF – Apache-2.0). Niniejsza licencja ich nie
+   ogranicza; ich licencje są dołączone do pakietów w folderze programu.
+
+7. W sprawach nieuregulowanych stosuje się prawo polskie, w szczególności ustawę
+   o prawie autorskim i prawach pokrewnych.
+
+---
+
+ENGLISH SUMMARY (the Polish text above prevails)
+
+Copyright (c) 2026 {{WLASCICIEL}}. All rights reserved. The source code is publicly
+viewable but is NOT open source. You may install and use official releases free of
+charge. You may not copy, redistribute, modify, sell or create derivative works without
+written permission. Provided "as is", without warranty. Third-party libraries remain
+under their own licenses.
