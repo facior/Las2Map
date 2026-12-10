@@ -39,19 +39,19 @@ class _Download(QObject):
     finished = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, rel):
+    def __init__(self, url, sha_url, name):
         super().__init__()
-        self.rel = rel
+        self.url, self.sha_url, self.name = url, sha_url, name
         self.stop = threading.Event()
 
     def run(self):
         try:
             work = tempfile.mkdtemp(prefix="lasmap_dl_")
-            z = up.download(self.rel.zip_url, os.path.join(work, "LasMap.zip"),
+            z = up.download(self.url, os.path.join(work, self.name),
                             progress=self.progress.emit, cancel=self.stop.is_set)
-            if self.rel.sha_url:
-                sha = os.path.join(work, "LasMap.zip.sha256")
-                up.download(self.rel.sha_url, sha)
+            if self.sha_url:
+                sha = z + ".sha256"
+                up.download(self.sha_url, sha)
                 with open(sha, encoding="ascii", errors="ignore") as f:
                     up.verify(z, f.read())
             self.finished.emit(z)
@@ -66,7 +66,7 @@ class UpdateDialog(QDialog):
         self.setWindowTitle("Dostępna aktualizacja")
         self.resize(620, 520)
         v = QVBoxLayout(self)
-        v.addWidget(QLabel(f"<b>Nowa wersja LasMap {rel.version}</b> "
+        v.addWidget(QLabel(f"<b>Nowa wersja Las2Map {rel.version}</b> "
                            f"(masz {__version__}). Co się zmieniło:"))
         notes = QTextBrowser()
         notes.setOpenExternalLinks(True)
@@ -90,17 +90,19 @@ class UpdateDialog(QDialog):
         self.btn_skip.clicked.connect(self._skip)
         self.thread = self.worker = None
         target = up.app_dir()
-        if target is None or not rel.zip_url or not up.writable(target):
+        self.plan = up.plan(rel, target)
+        if self.plan is None:
             # z kodu źródłowego / brak paczki / folder tylko do odczytu: tylko strona
             self.btn_go.setText("Otwórz stronę pobierania")
             why = ("Program uruchomiony z kodu źródłowego." if target is None else
-                   "Wydanie nie ma paczki LasMap-*.zip." if not rel.zip_url else
-                   "Brak prawa zapisu w folderze programu — pobierz paczkę ręcznie.")
+                   "Brak prawa zapisu w folderze programu — pobierz nową wersję ręcznie."
+                   if not up.writable(target) else
+                   "Wydanie nie ma paczki do automatycznej aktualizacji.")
             self.info.setText(why)
             self.manual = True
         else:
             self.manual = False
-            self.info.setText("Program pobierze paczkę, zamknie się, podmieni pliki "
+            self.info.setText("Program pobierze nową wersję, zamknie się, zainstaluje ją "
                               "i uruchomi ponownie. Własny plik standardu zostaje bez zmian.")
 
     def _skip(self):
@@ -114,14 +116,16 @@ class UpdateDialog(QDialog):
             return
         busy = getattr(self.parent(), "is_busy", lambda: False)()
         if busy:
-            QMessageBox.information(self, "LasMap", "Poczekaj, aż skończy się generowanie mapy.")
+            QMessageBox.information(self, "Las2Map", "Poczekaj, aż skończy się generowanie mapy.")
             return
         self.btn_go.setEnabled(False)
         self.btn_skip.setEnabled(False)
         self.bar.show()
         self.info.setText("Pobieranie…")
         self.thread = QThread()
-        self.worker = _Download(self.rel)
+        kind, url, sha_url = self.plan
+        self.worker = _Download(url, sha_url, "Las2Map-setup.exe" if kind == "setup"
+                                else "Las2Map.zip")
         self.worker.moveToThread(self.thread)
         self.thread.started.connect(self.worker.run)
         self.worker.progress.connect(lambda f: self.bar.setValue(int(f * 1000)))
@@ -139,7 +143,10 @@ class UpdateDialog(QDialog):
 
     def _install(self, zip_path):
         try:
-            up.start_install(zip_path, up.app_dir())
+            if self.plan[0] == "setup":
+                up.start_setup(zip_path, up.app_dir())
+            else:
+                up.start_install(zip_path, up.app_dir())
         except Exception as e:  # noqa: BLE001
             self._fail(str(e))
             return
@@ -162,7 +169,7 @@ class Updater(QObject):
         self.s = window.settings
         self._thread = self._check = None
         m = window.menuBar().addMenu("Pomoc")
-        about = QAction("O programie LasMap…", window)
+        about = QAction("O programie Las2Map…", window)
         about.triggered.connect(self.about)
         m.addAction(about)
         m.addSeparator()
@@ -186,7 +193,7 @@ class Updater(QObject):
     def check(self, silent: bool = True):
         if not up.configured():
             if not silent:
-                QMessageBox.information(self.w, "LasMap", "Adres repozytorium nie jest ustawiony.")
+                QMessageBox.information(self.w, "Las2Map", "Adres repozytorium nie jest ustawiony.")
             return
         if self._thread is not None:
             return
@@ -207,12 +214,12 @@ class Updater(QObject):
         silent = self._silent
         if rel is None:
             if not silent:
-                QMessageBox.warning(self.w, "LasMap", "Nie udało się sprawdzić aktualizacji "
+                QMessageBox.warning(self.w, "Las2Map", "Nie udało się sprawdzić aktualizacji "
                                     "(brak internetu albo brak wydań na GitHubie).")
             return
         if not up.is_newer(rel.version):
             if not silent:
-                QMessageBox.information(self.w, "LasMap",
+                QMessageBox.information(self.w, "Las2Map",
                                         f"Masz najnowszą wersję ({__version__}).")
             return
         if silent and self.s.value(K_SKIP, "") == rel.version:
@@ -254,7 +261,7 @@ class AboutDialog(QDialog):
 
     def __init__(self, parent, updater: "Updater"):
         super().__init__(parent)
-        self.setWindowTitle("O programie LasMap")
+        self.setWindowTitle("O programie Las2Map")
         self.resize(560, 520)
         v = QVBoxLayout(self)
         head = QHBoxLayout()
@@ -265,7 +272,7 @@ class AboutDialog(QDialog):
             head.addWidget(pic)
         repo = f"https://github.com/{REPO}"
         title = QLabel(
-            f"<h2 style='margin:0'>LasMap {__version__}</h2>"
+            f"<h2 style='margin:0'>Las2Map {__version__}</h2>"
             "Chmura punktów (.las) → szkic mapy zasadniczej<br>"
             "DXF, DWG, DGN, PDF, PNG, GeoJSON, TXT")
         head.addWidget(title, 1)

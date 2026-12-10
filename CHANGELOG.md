@@ -3,6 +3,22 @@
 Każda wersja ma tu swoją sekcję `## [x.y.z] - data`. Treść sekcji trafia do opisu wydania
 na GitHubie i do okna aktualizacji w programie.
 
+## [0.6.1] - 2026-12-10
+
+### Nowe
+- Program nazywa się teraz **Las2Map** (tak jak repozytorium): `Las2Map.exe`,
+  `las2map-cli.exe`, paczki `Las2Map-…`. Ustawienia z wersji LasMap przechodzą same.
+- Instalator `Las2Map-0.6.1-setup.exe`: instalacja jednym dwuklikiem w folderze
+  użytkownika (bez uprawnień administratora), skrót w menu Start i na pulpicie,
+  odinstalowanie w Ustawieniach Windows. Paczka ZIP zostaje jako wersja przenośna.
+- Program zainstalowany instalatorem aktualizuje się nowym instalatorem — wersja
+  w „Aplikacjach” Windows zgadza się po aktualizacji.
+
+### Poprawki
+- Aktualizacja z programu nie startowała (program się zamykał, a nowa wersja nie
+  instalowała się). W wersji 0.6.0 pobierz 0.6.1 ręcznie z zakładki Releases — od 0.6.1
+  aktualizacje działają same.
+
 ## [0.6.0] - 2026-12-10
 
 ### Nowe

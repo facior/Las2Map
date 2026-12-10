@@ -1,10 +1,12 @@
 """Aktualizacje z wydań (Releases) repozytorium na GitHubie.
 
-Przebieg: zapytanie o najnowsze wydanie -> porównanie wersji -> pobranie paczki
-LasMap-x.y.z.zip (sprawdzenie sumy SHA-256 z pliku .sha256 obok) -> rozpakowanie do
-folderu tymczasowego -> skrypt PowerShell, który czeka na zamknięcie programu, kopiuje
-nowe pliki do folderu programu (bez nadpisywania własnego pliku standardu) i uruchamia
-program ponownie.
+Przebieg: zapytanie o najnowsze wydanie -> porównanie wersji -> pobranie (sprawdzenie
+sumy SHA-256 z pliku .sha256 obok) -> skrypt PowerShell, który czeka na zamknięcie
+programu, a potem:
+- program zainstalowany instalatorem: uruchamia cicho nowy Las2Map-x.y.z-setup.exe
+  (aktualizuje też wpis w „Aplikacjach”, sam uruchamia program po instalacji);
+- program z paczki ZIP: kopiuje nowe pliki do folderu programu (bez nadpisywania
+  własnego pliku standardu) i uruchamia program ponownie.
 """
 from __future__ import annotations
 
@@ -23,7 +25,7 @@ from dataclasses import dataclass
 from . import REPO, __version__
 
 API = "https://api.github.com/repos/{repo}/releases/latest"
-UA = "LasMap-updater"
+UA = "Las2Map-updater"
 # pliki obok exe, które użytkownik mógł zmienić -> ich domyślna kopia w folderze programu;
 # plik zostaje, jeśli różni się od domyślnego (czyli był edytowany)
 KEEP = {"standard_mapa_zasadnicza.json":
@@ -37,6 +39,8 @@ class Release:
     page: str
     zip_url: str | None
     sha_url: str | None
+    setup_url: str | None = None
+    setup_sha_url: str | None = None
 
 
 def parse_version(s: str) -> tuple:
@@ -63,16 +67,21 @@ def _get(url: str, timeout: float):
 def parse_release(data: dict) -> Release:
     assets = data.get("assets") or []
     zips = [a for a in assets if a.get("name", "").lower().endswith(".zip")]
-    z = next((a for a in zips if a["name"].lower().startswith("lasmap")), zips[0] if zips else None)
-    sha = None
-    if z:
-        sha = next((a["browser_download_url"] for a in assets
-                    if a.get("name") == z["name"] + ".sha256"), None)
+    z = next((a for a in zips if a["name"].lower().startswith("las2map")), zips[0] if zips else None)
+    s = next((a for a in assets if a.get("name", "").lower().endswith("-setup.exe")), None)
+
+    def sha_of(a):
+        if not a:
+            return None
+        return next((b["browser_download_url"] for b in assets
+                     if b.get("name") == a["name"] + ".sha256"), None)
     return Release(version=data.get("tag_name", "").lstrip("v"),
                    notes=data.get("body") or "",
                    page=data.get("html_url") or "",
                    zip_url=z["browser_download_url"] if z else None,
-                   sha_url=sha)
+                   sha_url=sha_of(z),
+                   setup_url=s["browser_download_url"] if s else None,
+                   setup_sha_url=sha_of(s))
 
 
 def latest_release(repo: str = REPO, timeout: float = 6.0) -> Release | None:
@@ -124,6 +133,22 @@ def app_dir() -> str | None:
     return os.path.dirname(os.path.abspath(sys.executable))
 
 
+def installed(folder: str) -> bool:
+    """Program zainstalowany instalatorem (jest deinstalator Inno Setup)."""
+    return os.path.isfile(os.path.join(folder, "unins000.exe"))
+
+
+def plan(rel: Release, folder: str | None) -> tuple[str, str, str | None] | None:
+    """Sposób aktualizacji: ("setup" | "zip", adres, adres sumy) albo None (ręcznie)."""
+    if folder is None or not writable(folder):
+        return None
+    if installed(folder) and rel.setup_url:
+        return "setup", rel.setup_url, rel.setup_sha_url
+    if rel.zip_url:
+        return "zip", rel.zip_url, rel.sha_url
+    return None
+
+
 def writable(folder: str) -> bool:
     try:
         probe = os.path.join(folder, ".lasmap_zapis_test")
@@ -136,7 +161,7 @@ def writable(folder: str) -> bool:
 
 
 def extract(zip_path: str, work: str) -> str:
-    """Rozpakowuje paczkę; zwraca folder z LasMap.exe."""
+    """Rozpakowuje paczkę; zwraca folder z Las2Map.exe."""
     with zipfile.ZipFile(zip_path) as z:
         for n in z.namelist():                 # ochrona przed ścieżkami spoza folderu
             p = os.path.normpath(n)
@@ -144,9 +169,9 @@ def extract(zip_path: str, work: str) -> str:
                 raise ValueError("Nieprawidłowa paczka aktualizacji.")
         z.extractall(work)
     for root, _dirs, files in os.walk(work):
-        if "LasMap.exe" in files:
+        if "Las2Map.exe" in files:
             return root
-    raise ValueError("W paczce nie ma LasMap.exe.")
+    raise ValueError("W paczce nie ma Las2Map.exe.")
 
 
 def files_to_keep(dst: str) -> list[str]:
@@ -166,7 +191,7 @@ def files_to_keep(dst: str) -> list[str]:
 
 
 def install_script(src: str, dst: str, pid: int, work: str, keep: list[str],
-                   exe: str = "LasMap.exe") -> str:
+                   exe: str = "Las2Map.exe") -> str:
     """Treść skryptu PowerShell podmieniającego pliki po zamknięciu programu."""
     def q(s):
         return "'" + s.replace("'", "''") + "'"
@@ -174,7 +199,7 @@ def install_script(src: str, dst: str, pid: int, work: str, keep: list[str],
     return f"""$ErrorActionPreference = 'Stop'
 $src = {q(src)}
 $dst = {q(dst)}
-$log = Join-Path $env:LOCALAPPDATA 'LasMap\\aktualizacja.log'
+$log = Join-Path $env:LOCALAPPDATA 'Las2Map\\aktualizacja.log'
 New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
 try {{
   Wait-Process -Id {pid} -Timeout 120 -ErrorAction SilentlyContinue
@@ -197,6 +222,19 @@ catch {{ "$(Get-Date -Format s) BLAD uruchomienia: $_" | Add-Content $log }}
 """
 
 
+def spawn_script(script: str) -> subprocess.Popen:
+    """Uruchamia skrypt PowerShell, który przeżyje zamknięcie programu.
+    Uwaga: z DETACHED_PROCESS powershell.exe w ogóle nie startuje — stąd CREATE_NO_WINDOW."""
+    flags = 0
+    if sys.platform == "win32":
+        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    return subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                             "-WindowStyle", "Hidden", "-File", script],
+                            creationflags=flags, close_fds=True,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+
+
 def start_install(zip_path: str, target: str) -> None:
     """Rozpakowuje paczkę i uruchamia skrypt podmiany; program musi się zaraz zamknąć."""
     work = tempfile.mkdtemp(prefix="lasmap_upd_")
@@ -204,12 +242,38 @@ def start_install(zip_path: str, target: str) -> None:
     script = os.path.join(work, "aktualizuj.ps1")
     with open(script, "w", encoding="utf-8-sig") as f:
         f.write(install_script(src, target, os.getpid(), work, files_to_keep(target)))
-    flags = 0
-    if sys.platform == "win32":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                      "-WindowStyle", "Hidden", "-File", script],
-                     creationflags=flags, close_fds=True)
+    spawn_script(script)
+
+
+def setup_script(setup: str, pid: int, work: str, dst: str,
+                 exe: str = "Las2Map.exe") -> str:
+    """Skrypt PowerShell: czeka na zamknięcie programu, instaluje po cichu do tego samego
+    folderu i uruchamia program ponownie."""
+    def q(s):
+        return "'" + s.replace("'", "''") + "'"
+    return f"""$log = Join-Path $env:LOCALAPPDATA 'Las2Map\\aktualizacja.log'
+New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
+try {{
+  Wait-Process -Id {pid} -Timeout 120 -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 500
+  $p = Start-Process -FilePath {q(setup)} -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS',('/DIR="' + {q(dst)} + '"') -Wait -PassThru
+  "$(Get-Date -Format s) instalator zakonczyl sie kodem $($p.ExitCode)" | Add-Content $log
+}} catch {{
+  "$(Get-Date -Format s) BLAD: $_" | Add-Content $log
+}}
+Remove-Item -LiteralPath {q(work)} -Recurse -Force -ErrorAction SilentlyContinue
+try {{ Start-Process -FilePath (Join-Path {q(dst)} {q(exe)}) }}
+catch {{ "$(Get-Date -Format s) BLAD uruchomienia: $_" | Add-Content $log }}
+"""
+
+
+def start_setup(setup_path: str, target: str) -> None:
+    """Uruchamia instalator po zamknięciu programu; program musi się zaraz zamknąć."""
+    work = os.path.dirname(setup_path)
+    script = os.path.join(work, "aktualizuj.ps1")
+    with open(script, "w", encoding="utf-8-sig") as f:
+        f.write(setup_script(setup_path, os.getpid(), work, target))
+    spawn_script(script)
 
 
 def cleanup_download(path: str) -> None:

@@ -1,4 +1,4 @@
-"""Okno programu LasMap (PySide6)."""
+"""Okno programu Las2Map (PySide6)."""
 import json
 import os
 import sys
@@ -109,11 +109,16 @@ def hillshade(z: np.ndarray, cell: float) -> np.ndarray:
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, settings_app: str = "LasMap"):
+    def __init__(self, settings_app: str = "Las2Map"):
         super().__init__()
-        self.setWindowTitle(f"LasMap {__version__} — chmura punktów → szkic mapy zasadniczej")
+        self.setWindowTitle(f"Las2Map {__version__} — chmura punktów → szkic mapy zasadniczej")
         self.resize(1200, 780)
-        self.settings = QSettings("LasMap", settings_app)
+        self.settings = QSettings("Las2Map", settings_app)
+        if settings_app == "Las2Map" and not self.settings.allKeys():
+            # do wersji 0.6.0 program nazywał się LasMap — przenieś ustawienia
+            old = QSettings("LasMap", "LasMap")
+            for k in old.allKeys():
+                self.settings.setValue(k, old.value(k))
         self.thread = None
         self.worker = None
         self.ov = None            # podgląd chmury (układ lokalny)
@@ -366,12 +371,12 @@ class MainWindow(QMainWindow):
             try:
                 self.table.set_points(load_control_points(f))
             except (OSError, ValueError) as e:
-                QMessageBox.warning(self, "LasMap", str(e))
+                QMessageBox.warning(self, "Las2Map", str(e))
 
     def save_ctrl(self):
         pts = self.table.complete()
         if not pts:
-            QMessageBox.information(self, "LasMap", "Brak pełnych punktów do zapisania.")
+            QMessageBox.information(self, "Las2Map", "Brak pełnych punktów do zapisania.")
             return
         base = os.path.splitext(self.ed_las.text())[0] + "_punkty.txt"
         f, _ = QFileDialog.getSaveFileName(self, "Zapisz punkty dostosowania", base,
@@ -389,14 +394,14 @@ class MainWindow(QMainWindow):
     def start(self):
         las, out = self.ed_las.text().strip(), self.ed_out.text().strip()
         if not os.path.isfile(las):
-            QMessageBox.warning(self, "LasMap", "Wybierz istniejący plik chmury punktów.")
+            QMessageBox.warning(self, "Las2Map", "Wybierz istniejący plik chmury punktów.")
             return
         if not out:
             out = os.path.splitext(las)[0] + "_mapa.dxf"
             self.ed_out.setText(out)
         control = self.table.complete()
         if 0 < len(control) < 3:
-            QMessageBox.warning(self, "LasMap", "Do transformacji potrzeba co najmniej 3 pełnych "
+            QMessageBox.warning(self, "Las2Map", "Do transformacji potrzeba co najmniej 3 pełnych "
                                 "punktów dostosowania (albo żadnego — wtedy bez transformacji).")
             return
         self._save_settings()
@@ -439,7 +444,7 @@ class MainWindow(QMainWindow):
         self.lbl.setText("Błąd" if msg != "Przerwano." else msg)
         self.report.setPlainText(msg)
         if msg != "Przerwano.":
-            QMessageBox.critical(self, "LasMap", msg.split("\n\n")[0])
+            QMessageBox.critical(self, "Las2Map", msg.split("\n\n")[0])
 
     def on_done(self, r):
         self._finish()
@@ -681,7 +686,7 @@ ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "lasma
 
 
 def log_path() -> str:
-    d = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "LasMap")
+    d = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Las2Map")
     os.makedirs(d, exist_ok=True)
     return os.path.join(d, "blad.log")
 
@@ -695,14 +700,14 @@ def _excepthook(kind, value, tb):
     except OSError:
         pass
     if QApplication.instance() is not None:
-        QMessageBox.critical(None, "LasMap", f"Nieoczekiwany błąd:\n{value}\n\n"
+        QMessageBox.critical(None, "Las2Map", f"Nieoczekiwany błąd:\n{value}\n\n"
                              f"Szczegóły zapisano w:\n{log_path()}")
 
 
 def main():
     sys.excepthook = _excepthook
     app = QApplication(sys.argv)
-    app.setApplicationName("LasMap")
+    app.setApplicationName("Las2Map")
     if os.path.isfile(ICON):
         app.setWindowIcon(QIcon(ICON))
     w = MainWindow()

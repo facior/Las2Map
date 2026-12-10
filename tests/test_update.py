@@ -18,8 +18,8 @@ def test_versions():
 
 def test_parse_release_picks_zip_and_sha():
     data = {"tag_name": "v0.7.0", "body": "## Nowe\n- coś", "html_url": "https://x/r",
-            "assets": [{"name": "LasMap-0.7.0.zip", "browser_download_url": "https://x/z"},
-                       {"name": "LasMap-0.7.0.zip.sha256", "browser_download_url": "https://x/s"}]}
+            "assets": [{"name": "Las2Map-0.7.0.zip", "browser_download_url": "https://x/z"},
+                       {"name": "Las2Map-0.7.0.zip.sha256", "browser_download_url": "https://x/s"}]}
     r = up.parse_release(data)
     assert (r.version, r.zip_url, r.sha_url) == ("0.7.0", "https://x/z", "https://x/s")
     assert "coś" in r.notes
@@ -43,9 +43,9 @@ def test_verify_sha(tmp_path):
 def test_extract_finds_exe_and_rejects_escape(tmp_path):
     z = tmp_path / "p.zip"
     with zipfile.ZipFile(z, "w") as zf:
-        zf.writestr("LasMap/LasMap.exe", b"MZ")
-        zf.writestr("LasMap/_internal/x.dll", b"x")
-    assert up.extract(str(z), str(tmp_path / "w")).endswith("LasMap")
+        zf.writestr("Las2Map/Las2Map.exe", b"MZ")
+        zf.writestr("Las2Map/_internal/x.dll", b"x")
+    assert up.extract(str(z), str(tmp_path / "w")).endswith("Las2Map")
     bad = tmp_path / "bad.zip"
     with zipfile.ZipFile(bad, "w") as zf:
         zf.writestr("../zly.exe", b"x")
@@ -57,7 +57,7 @@ def test_extract_finds_exe_and_rejects_escape(tmp_path):
 def test_install_script_copies_and_keeps_user_standard(tmp_path):
     """Skrypt podmiany: nowe pliki skopiowane, własny standard użytkownika zostaje."""
     import subprocess
-    src = tmp_path / "work" / "paczka" / "LasMap"
+    src = tmp_path / "work" / "paczka" / "Las2Map"
     (src / "_internal").mkdir(parents=True)
     (src / "_internal" / "lib.dll").write_text("nowa")
     (src / "standard_mapa_zasadnicza.json").write_text("domyslny")
@@ -85,7 +85,7 @@ def test_install_script_copies_and_keeps_user_standard(tmp_path):
 def test_install_script_replaces_unedited_standard(tmp_path):  # noqa: D103
     """Nieedytowany standard (taki jak domyślny ze starej wersji) dostaje nową treść."""
     import subprocess
-    src = tmp_path / "work" / "LasMap"
+    src = tmp_path / "work" / "Las2Map"
     (src / "_internal" / "lasmap").mkdir(parents=True)
     (src / "standard_mapa_zasadnicza.json").write_text("nowy domyslny")
     (src / "_internal" / "lasmap" / "standard_mapa_zasadnicza.json").write_text("nowy domyslny")
@@ -120,7 +120,7 @@ def test_help_menu_and_dialog():
     from PySide6.QtWidgets import QApplication
     from lasmap.gui.app import MainWindow
     app = QApplication.instance() or QApplication([])
-    w = MainWindow("LasMapTest")
+    w = MainWindow("Las2MapTest")
     titles = [a.text() for a in w.menuBar().actions()]
     assert "Pomoc" in titles
     from lasmap.gui.updater import UpdateDialog, doc_path
@@ -152,3 +152,62 @@ def test_changelog_has_section_for_current_version():
     text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     notes = section("v" + __version__, text)
     assert notes.strip() and "## [" not in notes
+
+
+def test_parse_release_setup_and_plan(tmp_path):
+    data = {"tag_name": "v0.7.0", "body": "", "html_url": "https://x", "assets": [
+        {"name": "Las2Map-0.7.0.zip", "browser_download_url": "https://x/z"},
+        {"name": "Las2Map-0.7.0.zip.sha256", "browser_download_url": "https://x/zs"},
+        {"name": "Las2Map-0.7.0-setup.exe", "browser_download_url": "https://x/e"},
+        {"name": "Las2Map-0.7.0-setup.exe.sha256", "browser_download_url": "https://x/es"}]}
+    r = up.parse_release(data)
+    assert (r.setup_url, r.setup_sha_url) == ("https://x/e", "https://x/es")
+    assert up.plan(r, None) is None                                  # z kodu źródłowego
+    assert up.plan(r, str(tmp_path)) == ("zip", "https://x/z", "https://x/zs")
+    (tmp_path / "unins000.exe").write_bytes(b"")                     # z instalatora
+    assert up.plan(r, str(tmp_path)) == ("setup", "https://x/e", "https://x/es")
+    r.setup_url = None                                               # stare wydanie bez setup
+    assert up.plan(r, str(tmp_path))[0] == "zip"
+
+
+def test_setup_script_runs_installer_after_exit(tmp_path):
+    import subprocess
+    marker = tmp_path / "zainstalowano.txt"
+    fake = tmp_path / "praca" / "setup.cmd"
+    fake.parent.mkdir()
+    fake.write_text(f'@echo %* > "{marker}"\n', encoding="ascii")
+    ps = tmp_path / "s.ps1"
+    app = tmp_path / "program"
+    app.mkdir()
+    (app / "start.cmd").write_text(f'@echo uruchomiony > "{tmp_path / "start.txt"}"\n',
+                                   encoding="ascii")
+    ps.write_text(up.setup_script(str(fake), 999999, str(fake.parent), str(app), "start.cmd"),
+                  encoding="utf-8-sig")
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps)],
+                   capture_output=True, timeout=120)
+    import time
+    args = marker.read_text()
+    assert "/VERYSILENT" in args and str(app) in args              # ten sam folder
+    for _ in range(50):                                              # program ponownie
+        if (tmp_path / "start.txt").exists():
+            break
+        time.sleep(0.1)
+    assert (tmp_path / "start.txt").exists()
+    assert not fake.parent.exists()                                  # sprzątnięte
+
+
+def test_spawn_script_really_starts_and_outlives_parent(tmp_path):
+    """Skrypt aktualizacji uruchomiony tak jak z programu (osobny proces Pythona,
+    który od razu się kończy) naprawdę się wykonuje."""
+    import subprocess, sys, time
+    marker = tmp_path / "ok.txt"
+    ps = tmp_path / "s.ps1"
+    ps.write_text(f"Start-Sleep 2; 'dziala' | Set-Content '{marker}'", encoding="utf-8-sig")
+    subprocess.run([sys.executable, "-c",
+                    "import sys; from lasmap import update; update.spawn_script(sys.argv[1])",
+                    str(ps)], check=True, timeout=60)
+    for _ in range(100):
+        if marker.exists():
+            break
+        time.sleep(0.2)
+    assert marker.exists()

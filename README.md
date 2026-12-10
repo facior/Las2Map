@@ -1,4 +1,4 @@
-# LasMap — chmura punktów (.las) → szkic mapy zasadniczej
+# Las2Map — chmura punktów (.las) → szkic mapy zasadniczej
 
 Program dla geodetów. Z chmury punktów ze skanera naziemnego lub mobilnego robi
 **szkic** mapy zasadniczej:
@@ -20,30 +20,39 @@ atrybutów budynków itp. z chmury nie da się odczytać.
 
 ## Instalacja
 
-Pobierz `LasMap-<wersja>.zip` z zakładki **Releases** repozytorium
-[Las2Map](https://github.com/facior/Las2Map/releases/latest), rozpakuj w dowolnym
-miejscu (np. w `Dokumenty`, nie w `Program Files` — aktualizacja musi mieć prawo zapisu)
-i uruchom `LasMap\LasMap.exe`. Nie trzeba instalować niczego więcej.
-W tym samym folderze jest `lasmap-cli.exe` (wiersz poleceń, te same opcje co niżej)
+Z zakładki **Releases** repozytorium
+[Las2Map](https://github.com/facior/Las2Map/releases/latest) pobierz jeden z plików:
+
+- **`Las2Map-<wersja>-setup.exe` (polecane)** — instalator. Dwuklik, akceptacja licencji
+  i gotowe: program instaluje się w folderze użytkownika (bez uprawnień administratora),
+  dostaje skrót w menu Start i opcjonalnie na pulpicie. Odinstalowanie: *Ustawienia →
+  Aplikacje → Las2Map*. Windows może przy pierwszym uruchomieniu pokazać ostrzeżenie
+  SmartScreen (instalator nie ma płatnego podpisu cyfrowego) — kliknij *Więcej informacji →
+  Uruchom mimo to*.
+- **`Las2Map-<wersja>.zip`** — wersja przenośna bez instalacji: rozpakuj w dowolnym
+  miejscu (np. w `Dokumenty`, nie w `Program Files` — aktualizacja musi mieć prawo zapisu)
+  i uruchom `Las2Map\Las2Map.exe`.
+
+W folderze programu jest też `las2map-cli.exe` (wiersz poleceń, te same opcje co niżej)
 i `standard_mapa_zasadnicza.json` — nazwy warstw zmienia się w nim, program używa
 pliku leżącego obok exe. Nieoczekiwane błędy zapisują się w
-`%LOCALAPPDATA%\LasMap\blad.log`.
+`%LOCALAPPDATA%\Las2Map\blad.log`.
 
 **Aktualizacje.** Przy starcie program sprawdza najnowsze wydanie na GitHubie. Gdy jest
-nowsze, pokazuje listę zmian i po kliknięciu **Aktualizuj teraz** pobiera paczkę (sprawdza
-jej sumę SHA-256), zamyka się, podmienia pliki i uruchamia ponownie. Zmieniony przez Ciebie
+nowsze, pokazuje listę zmian i po kliknięciu **Aktualizuj teraz** pobiera nową wersję (sprawdza
+jej sumę SHA-256), zamyka się, instaluje ją i uruchamia ponownie — wersja z instalatora
+przez nowy instalator, wersja przenośna przez podmianę plików. Zmieniony przez Ciebie
 `standard_mapa_zasadnicza.json` zostaje; nieruszany dostaje nową wersję. Menu **Pomoc**:
 Sprawdź aktualizacje, wyłączenie sprawdzania przy starcie, Lista zmian, Licencja,
-O programie. Bez
-internetu program działa normalnie. Dziennik aktualizacji:
-`%LOCALAPPDATA%\LasMap\aktualizacja.log`.
+O programie. Bez internetu program działa normalnie. Dziennik aktualizacji:
+`%LOCALAPPDATA%\Las2Map\aktualizacja.log`.
 
 ## Użycie
 
 Do zapisu DWG potrzebny jest darmowy [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter).
 Program znajdzie go sam w `C:\Program Files\ODA\…`, albo wskaż ścieżkę w oknie.
 
-**Okno:** uruchom `LasMap.exe`. Wybierz chmurę — po kilku
+**Okno:** uruchom `Las2Map.exe`. Wybierz chmurę — po kilku
 do kilkudziesięciu sekundach w zakładce **Chmura (układ lokalny)** pojawi się widok z góry
 (kolor = wysokość). Ewentualnie wskaż punkty dostosowania (niżej), kliknij **Generuj**.
 Po zakończeniu w zakładce **Teren i obiekty** pojawi się podgląd (cieniowany teren, pikiety,
@@ -84,7 +93,7 @@ lokalne odczytane np. w CloudCompare.
 **Linia poleceń:**
 
 ```powershell
-lasmap-cli.exe "D:\pomiary\chmura.las" -o "D:\pomiary\mapa.dxf" --control punkty.txt --dwg
+las2map-cli.exe "D:\pomiary\chmura.las" -o "D:\pomiary\mapa.dxf" --control punkty.txt --dwg
 ```
 
 Formaty: `--format dgn,pdf,png,geojson,txt` (DXF zawsze; `dwg` albo `--dwg` — DWG).
@@ -119,7 +128,7 @@ Znaki, kolory i grubości linii są wg **załącznika nr 4 do rozporządzenia MR
 2021 r. w sprawie BDOT500 i mapy zasadniczej (Dz.U. 2021 poz. 1385)**, zdefiniowane dla
 skali 1:500. W innych skalach znaki są pomniejszane o 25%, a linie 0,5 → 0,35 mm
 i 0,35 → 0,25 mm, jak każe rozporządzenie. Wszystko jest w
-pliku `standard_mapa_zasadnicza.json` obok `LasMap.exe` i można to zmienić bez programowania (np. nazwy
+pliku `standard_mapa_zasadnicza.json` obok `Las2Map.exe` i można to zmienić bez programowania (np. nazwy
 warstw pod C-Geo czy EWMAPA).
 
 | Obiekt (kod) | Warstwa | Znak |

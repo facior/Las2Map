@@ -19,7 +19,7 @@ from shapely.geometry import LineString, Polygon
 from .sheet import sheets_500
 
 DEFAULT_STD = Path(__file__).resolve().parent.parent / "standard_mapa_zasadnicza.json"
-# wersja exe: plik standardu obok LasMap.exe — użytkownik może go edytować, a aktualizacja
+# wersja exe: plik standardu obok Las2Map.exe — użytkownik może go edytować, a aktualizacja
 # go nie nadpisuje; ustawień, których w nim brak, szuka się w pliku domyślnym z programu
 BESIDE_STD = (Path(sys.executable).resolve().parent / "standard_mapa_zasadnicza.json"
               if getattr(sys, "frozen", False) else None)
@@ -283,7 +283,7 @@ def _frame(doc, msp, std, u: _Units, present: dict, meta: dict):
           align=TextEntityAlignment.BOTTOM_RIGHT)
     src = meta.get("source", "")
     foot = [crs,
-            f"Opracowano automatycznie z chmury punktów {src} programem LasMap, "
+            f"Opracowano automatycznie z chmury punktów {src} programem Las2Map, "
             f"{date.today():%Y-%m-%d}. Treść wymaga weryfikacji przez geodetę."]
     for i, s in enumerate(foot):
         _text(msp, s, (x0, y0 - th * 3.2 - i * th * 1.7), th, fr["text_layer"], style,

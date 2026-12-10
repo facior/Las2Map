@@ -29,11 +29,11 @@ def analysis(script):
 a_gui = analysis("run_gui.pyw")
 a_cli = analysis("run_cli.py")
 
-exe_gui = EXE(PYZ(a_gui.pure), a_gui.scripts, [], exclude_binaries=True, name="LasMap",
+exe_gui = EXE(PYZ(a_gui.pure), a_gui.scripts, [], exclude_binaries=True, name="Las2Map",
               console=False, icon=ICON, upx=False)
-exe_cli = EXE(PYZ(a_cli.pure), a_cli.scripts, [], exclude_binaries=True, name="lasmap-cli",
+exe_cli = EXE(PYZ(a_cli.pure), a_cli.scripts, [], exclude_binaries=True, name="las2map-cli",
               console=True, icon=ICON, upx=False)
 
 coll = COLLECT(exe_gui, a_gui.binaries, a_gui.datas,
                exe_cli, a_cli.binaries, a_cli.datas,
-               upx=False, name="LasMap")
+               upx=False, name="Las2Map")

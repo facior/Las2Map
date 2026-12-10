@@ -8,9 +8,9 @@ from lasmap.core.pipeline import run_pipeline
 def test_window_defaults_and_preview(tmp_path, synth_las):
     from lasmap.gui.app import MainWindow
     app = QApplication.instance() or QApplication([])
-    w = MainWindow("LasMapTest")
+    w = MainWindow("Las2MapTest")
     w.settings.clear()
-    w2 = MainWindow("LasMapTest")
+    w2 = MainWindow("Las2MapTest")
     p = w2.params()
     d = Params()
     assert (p.voxel, p.spot_grid, p.tin_tol, p.bld_min_h, p.scale) == \
@@ -28,7 +28,7 @@ def test_pick_control_points_and_run(tmp_path, synth_las, synth_xyz):
     from lasmap.core.transform import load_control_points
     from conftest import BLD
     app = QApplication.instance() or QApplication([])
-    w = MainWindow("LasMapTest")
+    w = MainWindow("Las2MapTest")
     w.settings.clear()
     w.ed_las.setText(str(synth_las))
     w.set_overview(build_overview(synth_xyz))
@@ -57,7 +57,7 @@ def test_pick_control_points_and_run(tmp_path, synth_las, synth_xyz):
 
     # zapamiętane dla tego pliku
     w._save_settings()
-    w2 = MainWindow("LasMapTest")
+    w2 = MainWindow("Las2MapTest")
     assert w2.table.rowCount() == 3
 
     out = tmp_path / "wynik.dxf"

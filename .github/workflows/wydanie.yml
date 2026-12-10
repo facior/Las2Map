@@ -35,15 +35,24 @@ jobs:
 
       - run: python -m pytest -q
 
-      - name: Budowa exe
-        run: python tools/build_exe.py
-
-      - name: Suma kontrolna
+      - name: Inno Setup (instalator)
         shell: pwsh
         run: |
-          $zip = "dist/LasMap-$env:VERSION.zip"
-          $h = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-          "$h  LasMap-$env:VERSION.zip" | Out-File -Encoding ascii -NoNewline "$zip.sha256"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw "Brak ISCC.exe po instalacji Inno Setup" }
+          "ISCC=$iscc" | Out-File -Append $env:GITHUB_ENV
+
+      - name: Budowa exe, paczki ZIP i instalatora
+        run: python tools/build_exe.py dist --setup
+
+      - name: Sumy kontrolne
+        shell: pwsh
+        run: |
+          foreach ($n in "Las2Map-$env:VERSION.zip", "Las2Map-$env:VERSION-setup.exe") {
+            $h = (Get-FileHash "dist/$n" -Algorithm SHA256).Hash.ToLower()
+            "$h  $n" | Out-File -Encoding ascii -NoNewline "dist/$n.sha256"
+          }
 
       - name: Publikacja wydania
         shell: pwsh
@@ -51,5 +60,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${{ github.ref_name }}" `
-            "dist/LasMap-$env:VERSION.zip" "dist/LasMap-$env:VERSION.zip.sha256" `
-            --title "LasMap $env:VERSION" --notes-file notes.md
+            "dist/Las2Map-$env:VERSION-setup.exe" "dist/Las2Map-$env:VERSION-setup.exe.sha256" `
+            "dist/Las2Map-$env:VERSION.zip" "dist/Las2Map-$env:VERSION.zip.sha256" `
+            --title "Las2Map $env:VERSION" --notes-file notes.md
