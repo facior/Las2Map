@@ -85,3 +85,14 @@ def test_cli_format(tmp_path, synth_las):
     out = tmp_path / "c.dxf"
     main([str(synth_las), "-o", str(out), "--format", "txt,geojson"])
     assert (tmp_path / "c_pikiety.txt").exists() and (tmp_path / "c.geojson").exists()
+
+
+def test_cli_report_on_console_without_polish_letters(tmp_path, synth_las, monkeypatch):
+    """Angielski Windows + przekierowanie wyjścia = cp1252: raport nie może wywrócić CLI."""
+    import io
+    import sys
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    main([str(synth_las), "-o", str(tmp_path / "mapa.dxf")])
+    sys.stdout.flush()
+    assert b"DXF" in raw.getvalue() and (tmp_path / "mapa.dxf").exists()

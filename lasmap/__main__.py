@@ -9,8 +9,19 @@ from .core.dwg import find_oda
 from .core.export import FORMATS
 
 
+def _safe_output():
+    """Polskie znaki w raporcie nie mogą wywrócić programu, gdy konsola lub przekierowanie
+    używa kodowania bez nich (np. cp1252 w angielskim Windows) — zamiana na „?”."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="lasmap",
+    _safe_output()
+    ap = argparse.ArgumentParser(prog="las2map-cli",
                                  description="Chmura punktów LAS -> szkic mapy zasadniczej (DXF/DWG)")
     ap.add_argument("las")
     ap.add_argument("-o", "--out", required=True, help="plik wyjściowy .dxf")
