@@ -214,8 +214,12 @@ class Updater(QObject):
         silent = self._silent
         if rel is None:
             if not silent:
-                QMessageBox.warning(self.w, "Las2Map", "Nie udało się sprawdzić aktualizacji "
-                                    "(brak internetu albo brak wydań na GitHubie).")
+                QMessageBox.warning(
+                    self.w, "Las2Map",
+                    "Nie udało się sprawdzić aktualizacji.\n\n"
+                    f"Przyczyna: {up.last_error or 'nieznana'}\n\n"
+                    "Nową wersję możesz też pobrać ręcznie ze strony:\n"
+                    f"https://github.com/{REPO}/releases/latest")
             return
         if not up.is_newer(rel.version):
             if not silent:
