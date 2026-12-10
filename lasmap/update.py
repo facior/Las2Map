@@ -63,10 +63,44 @@ def configured(repo: str = REPO) -> bool:
     return "/" in repo and "{" not in repo
 
 
+def _ssl_contexts() -> list:
+    """Sposoby sprawdzania certyfikatów HTTPS, po kolei:
+    1. magazyn certyfikatów Windows (truststore) — jak przeglądarka: Windows sam dociąga
+       brakujące certyfikaty główne i uznaje certyfikaty antywirusa/sieci firmowej;
+    2. lista certyfikatów z pakietu certifi;
+    3. domyślna lista Pythona."""
+    import ssl
+    ctxs = []
+    try:
+        import truststore
+        ctxs.append(truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        import certifi
+        ctxs.append(ssl.create_default_context(cafile=certifi.where()))
+    except Exception:  # noqa: BLE001
+        pass
+    ctxs.append(ssl.create_default_context())
+    return ctxs
+
+
+def _cert_error(e: Exception) -> bool:
+    import ssl
+    reason = getattr(e, "reason", e)
+    return isinstance(reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY" in str(e)
+
+
 def _get(url: str, timeout: float):
     req = urllib.request.Request(url, headers={"User-Agent": UA,
                                                "Accept": "application/vnd.github+json"})
-    return urllib.request.urlopen(req, timeout=timeout)
+    ctxs = _ssl_contexts()
+    for i, ctx in enumerate(ctxs):
+        try:
+            return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+        except Exception as e:  # noqa: BLE001
+            if i == len(ctxs) - 1 or not _cert_error(e):
+                raise
 
 
 def parse_release(data: dict) -> Release:

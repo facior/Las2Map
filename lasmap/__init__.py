@@ -1,5 +1,5 @@
 """Las2Map — chmura punktów LAS -> szkic mapy zasadniczej."""
-__version__ = "0.6.3"
+__version__ = "0.6.4"
 # repozytorium z wydaniami (aktualizacje): "właściciel/nazwa"
 REPO = "facior/Las2Map"
 AUTHOR = "Łukasz Kubieniec"

@@ -3,6 +3,15 @@
 Każda wersja ma tu swoją sekcję `## [x.y.z] - data`. Treść sekcji trafia do opisu wydania
 na GitHubie i do okna aktualizacji w programie.
 
+## [0.6.4] - 2026-12-10
+
+### Poprawki
+- Sprawdzanie i pobieranie aktualizacji kończyło się błędem „CERTIFICATE_VERIFY_FAILED”
+  na części komputerów. Program sprawdza teraz certyfikaty HTTPS magazynem Windows,
+  tak jak przeglądarka (uznaje też certyfikaty antywirusa i sieci firmowej).
+- `las2map-cli.exe --sprawdz-aktualizacje` — pokazuje, czy program łączy się z GitHubem
+  i jaka jest najnowsza wersja (pomoc przy problemach z siecią).
+
 ## [0.6.3] - 2026-12-10
 
 ### Poprawki

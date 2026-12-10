@@ -19,8 +19,23 @@ def _safe_output():
             pass
 
 
+def check_updates() -> int:
+    """las2map-cli --sprawdz-aktualizacje: diagnostyka połączenia z GitHubem."""
+    from . import __version__, update
+    r = update.latest_release()
+    if r is None:
+        print(f"Las2Map {__version__}: nie udało się sprawdzić aktualizacji — "
+              f"{update.last_error or 'nieznana przyczyna'}")
+        return 1
+    print(f"Las2Map {__version__}; najnowsze wydanie: {r.version} "
+          f"({'jest nowsze' if update.is_newer(r.version) else 'masz najnowszą wersję'})")
+    return 0
+
+
 def main(argv=None):
     _safe_output()
+    if (argv if argv is not None else sys.argv[1:]) == ["--sprawdz-aktualizacje"]:
+        sys.exit(check_updates())
     ap = argparse.ArgumentParser(prog="las2map-cli",
                                  description="Chmura punktów LAS -> szkic mapy zasadniczej (DXF/DWG)")
     ap.add_argument("las")

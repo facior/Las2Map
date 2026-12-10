@@ -44,6 +44,12 @@ def main(setup: str, src: str, formats: str = "pdf") -> int:
         for fmt in formats.split(","):
             if fmt and not list(out.parent.glob(f"mapa*.{fmt}")):
                 errors.append(f"Brak pliku {fmt.upper()} po generowaniu.")
+        r = subprocess.run([str(app / "las2map-cli.exe"), "--sprawdz-aktualizacje"],
+                           capture_output=True, timeout=120, text=True, encoding="utf-8",
+                           errors="replace")
+        print("Aktualizacje:", (r.stdout or r.stderr).strip()[-300:])
+        if r.returncode != 0:
+            errors.append("Zainstalowany program nie łączy się z GitHubem (aktualizacje).")
         u = app / "unins000.exe"
         if u.is_file():
             subprocess.run([str(u), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],

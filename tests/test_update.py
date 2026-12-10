@@ -264,3 +264,38 @@ def test_latest_release_reports_cause_when_offline(monkeypatch):
     monkeypatch.setattr(up, "_log", logged.append)
     assert up.latest_release("facior/Las2Map") is None
     assert "brak połączenia z GitHubem" in up.last_error and logged
+
+
+def test_https_uses_windows_certificate_store_first():
+    import truststore
+    ctxs = up._ssl_contexts()
+    assert isinstance(ctxs[0], truststore.SSLContext) and len(ctxs) == 3
+
+
+def test_get_retries_with_next_context_on_certificate_error(monkeypatch):
+    import ssl
+    import urllib.error
+    calls = []
+
+    def fake_urlopen(req, timeout, context):
+        calls.append(context)
+        if len(calls) == 1:
+            raise urllib.error.URLError(ssl.SSLCertVerificationError(
+                1, "[SSL: CERTIFICATE_VERIFY_FAILED] unable to get local issuer certificate"))
+        return "ok"
+    monkeypatch.setattr(up.urllib.request, "urlopen", fake_urlopen)
+    assert up._get("https://x", 5) == "ok" and len(calls) == 2
+
+
+def test_get_does_not_retry_other_errors(monkeypatch):
+    import urllib.error
+    calls = []
+
+    def fake_urlopen(req, timeout, context):
+        calls.append(context)
+        raise urllib.error.URLError("getaddrinfo failed")
+    monkeypatch.setattr(up.urllib.request, "urlopen", fake_urlopen)
+    import pytest
+    with pytest.raises(urllib.error.URLError):
+        up._get("https://x", 5)
+    assert len(calls) == 1

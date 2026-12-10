@@ -13,7 +13,8 @@ datas = [
 binaries = (collect_dynamic_libs("lazrs") + collect_dynamic_libs("CSF")
             + collect_dynamic_libs("pyogrio"))
 datas += collect_data_files("pyogrio", subdir="gdal_data")      # seed_2d.dgn itd. (zapis DGN)
-hidden = collect_submodules("pyogrio", filter=lambda n: ".tests" not in n) + ["lazrs", "CSF", "_CSF", "scipy.spatial._ckdtree", "scipy.ndimage",
+datas += collect_data_files("certifi")      # cacert.pem (zapas dla HTTPS aktualizacji)
+hidden = collect_submodules("pyogrio", filter=lambda n: ".tests" not in n) + collect_submodules("truststore") + ["certifi", "lazrs", "CSF", "_CSF", "scipy.spatial._ckdtree", "scipy.ndimage",
           "matplotlib.backends.backend_agg", "matplotlib.backends.backend_pdf"]
 excludes = ["pytest", "tkinter", "IPython", "PyInstaller",
             "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQuick",
