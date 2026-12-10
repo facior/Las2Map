@@ -49,8 +49,11 @@ O programie. Bez internetu program działa normalnie. Dziennik aktualizacji:
 
 ## Użycie
 
-Do zapisu DWG potrzebny jest darmowy [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter).
-Program znajdzie go sam w `C:\Program Files\ODA\…`, albo wskaż ścieżkę w oknie.
+DWG zapisuje wbudowany konwerter z GNU LibreDWG — nie trzeba niczego doinstalowywać.
+Jeśli masz [ODA File Converter](https://www.opendesign.com/guestfiles/oda_file_converter),
+program znajdzie go sam w `C:\Program Files\ODA\…` (albo wskaż ścieżkę w oknie)
+i wtedy użyje jego. Uwaga: darmowy ODA File Converter jest według ODA tylko do użytku
+niekomercyjnego.
 
 **Okno:** uruchom `Las2Map.exe`. Wybierz chmurę — po kilku
 do kilkudziesięciu sekundach w zakładce **Chmura (układ lokalny)** pojawi się widok z góry
@@ -63,7 +66,7 @@ budynki), a po lewej raport.
 | Format | Plik | Do czego |
 |---|---|---|
 | DXF | `mapa.dxf` | CAD, C-Geo, EWMAPA |
-| DWG | `mapa.dwg` | AutoCAD — wymaga darmowego ODA File Converter |
+| DWG | `mapa.dwg` | AutoCAD, BricsCAD, ZWCAD — format DWG 2018; zapis wbudowanym LibreDWG (albo ODA File Converter, jeśli wskazany) |
 | PDF | `mapa.pdf` | wydruk w skali mapy (min. arkusz A4), ramka i opis: plik, skala, układ, data |
 | PNG | `mapa.png` | obraz mapy (jak PDF) |
 | DGN | `mapa.dgn` + `mapa_poziomy_dgn.txt` | MicroStation (format V7; otwiera się też w V8i/CONNECT). Warstwy są poziomami 1–63 — spis w pliku `_poziomy_dgn.txt` (V7 nie ma nazw poziomów). Kolory z tablicy domyślnej MicroStation (0 czarny/biały wg tła, 2 zielony), grubości jako wagi 0–3, skarpa stylem 2. Teksty bez polskich liter (V7 zapisuje je 8-bitowo), rysunek 2D — wysokość pikiety jest w opisie. Własne numery poziomów: sekcja `"dgn_levels": {"OTRN_pikieta": 5, …}` w standardzie |
@@ -99,7 +102,7 @@ las2map-cli.exe "D:\pomiary\chmura.las" -o "D:\pomiary\mapa.dxf" --control punkt
 Formaty: `--format dgn,pdf,png,geojson,txt` (DXF zawsze; `dwg` albo `--dwg` — DWG).
 Opcje: `--voxel 0.05` (przerzedzenie), `--spot-grid 10` (oczko pikiet), `--tin-tol 0.25`
 (dokładność pikiet charakterystycznych), `--bld-min-h 2` (min. wysokość budynku),
-`--scale 500`, `--oda ŚCIEŻKA`, `--standard własny.json`.
+`--scale 500`, `--oda ŚCIEŻKA` (DWG przez ODA zamiast LibreDWG), `--standard własny.json`.
 
 Obok DXF zapisuje się raport `*_raport.txt` (liczby obiektów, odchyłki transformacji).
 

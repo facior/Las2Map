@@ -15,11 +15,11 @@ def main(argv=None):
     ap.add_argument("las")
     ap.add_argument("-o", "--out", required=True, help="plik wyjściowy .dxf")
     ap.add_argument("--control", help="plik punktów dostosowania: nr x y z X Y H")
-    ap.add_argument("--dwg", action="store_true", help="dodatkowo DWG (ODA File Converter)")
+    ap.add_argument("--dwg", action="store_true", help="dodatkowo DWG (wbudowany LibreDWG albo ODA z --oda)")
     ap.add_argument("--format", default="dxf",
                     help="formaty po przecinku: " + ", ".join(FORMATS) +
                          " (DXF zawsze), np. --format pdf,geojson,txt")
-    ap.add_argument("--oda", help="ścieżka do ODAFileConverter.exe")
+    ap.add_argument("--oda", help="ścieżka do ODAFileConverter.exe (zamiast LibreDWG)")
     ap.add_argument("--standard", help="własny plik standardu JSON")
     d = Params()
     for name in ("voxel", "spot_grid", "bld_min_h", "tin_tol", "dtm_cell"):

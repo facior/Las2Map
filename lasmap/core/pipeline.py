@@ -14,7 +14,7 @@ from .spots import make_spots, obstacles
 from .buildings import building_storeys, extract_buildings
 from .features import detect_features
 from .dxf_out import load_standard, write_dxf
-from .dwg import dxf_to_dwg, ODA_URL
+from .dwg import dxf_to_dwg, dwg_engine
 from .dgn import dxf_to_dgn
 from .export import FORMATS, out_path, render_map, write_geojson, write_points_txt
 
@@ -137,12 +137,13 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
     dwg = None
     if "dwg" in formats:
         pr.sub(0.2, "Zapis DWG")
+        engine = dwg_engine(oda)
         dwg = dxf_to_dwg(out_dxf, oda)
         if dwg:
             files["dwg"] = dwg
-        rep.append(f"DWG: {dwg}" if dwg else
-                   f"DWG: pominięto — brak ODA File Converter ({ODA_URL})" if not oda else
-                   "DWG: konwersja nie powiodła się")
+        rep.append(f"DWG: {dwg} ({engine})" if dwg else
+                   "DWG: pominięto — brak konwertera DWG" if engine is None else
+                   f"DWG: konwersja nie powiodła się ({engine})")
     base = os.path.splitext(out_dxf)[0]
     title = os.path.basename(las_path)
     for fmt, label in (("dgn", "DGN"), ("pdf", "PDF"), ("png", "PNG"), ("geojson", "GeoJSON"),

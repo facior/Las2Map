@@ -46,6 +46,9 @@ def test_building_polyline(tmp_path):
     assert min(xs) == 6_400_020
 
 
-def test_no_oda(tmp_path):
+def test_no_dwg_converter(tmp_path, monkeypatch):
+    import lasmap.core.dwg as dwg
+    monkeypatch.setattr(dwg, "find_libredwg", lambda: None)   # ani LibreDWG, ani ODA
     p, _ = _write(tmp_path)
     assert dxf_to_dwg(str(p), None) is None
+    assert dwg.dwg_engine(None) is None

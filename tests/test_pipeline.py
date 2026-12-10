@@ -18,7 +18,10 @@ def test_end_to_end_polish_path(tmp_path, synth_xyz):
     las = write_las(d / "chmura 1 - Cloud.las", synth_xyz)
     out = d / "wynik" / "mapa.dxf"
     r = run_pipeline(str(las), str(out), Params(), _ctrl())
-    assert out.exists() and r.dwg is None
+    from lasmap.core.dwg import find_libredwg
+    assert out.exists()
+    # DWG domyślnie z wbudowanego LibreDWG (bez niego — brak DWG)
+    assert (r.dwg is not None and (d / "wynik" / "mapa.dwg").exists()) == bool(find_libredwg())
     assert r.n_buildings == 1 and r.n_spots >= 30
     assert "m0" in r.report and (d / "wynik" / "mapa_raport.txt").exists()
     msp = ezdxf.readfile(str(out)).modelspace()
@@ -85,3 +88,15 @@ def test_cli_format(tmp_path, synth_las):
     out = tmp_path / "c.dxf"
     main([str(synth_las), "-o", str(out), "--format", "txt,geojson"])
     assert (tmp_path / "c_pikiety.txt").exists() and (tmp_path / "c.geojson").exists()
+
+
+def test_pipeline_dwg_libredwg(tmp_path, synth_las):
+    import pytest
+    from lasmap.core.dwg import find_libredwg
+    from lasmap.core.params import Params
+    from lasmap.core.pipeline import run_pipeline
+    if find_libredwg() is None:
+        pytest.skip("brak vendor/libredwg")
+    r = run_pipeline(str(synth_las), str(tmp_path / "m.dxf"), Params(), formats={"dwg"})
+    assert open(r.files["dwg"], "rb").read(6) == b"AC1032"
+    assert "(LibreDWG)" in r.report

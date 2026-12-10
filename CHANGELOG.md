@@ -3,6 +3,19 @@
 Każda wersja ma tu swoją sekcję `## [x.y.z] - data`. Treść sekcji trafia do opisu wydania
 na GitHubie i do okna aktualizacji w programie.
 
+## [0.7.0] - 2026-12-10
+
+### Nowe
+- Zapis DWG bez instalowania czegokolwiek: program ma wbudowany konwerter z GNU
+  LibreDWG (format DWG 2018, otwierany w AutoCAD, BricsCAD, ZWCAD). ODA File Converter
+  jest teraz opcjonalny — jeśli go wskażesz lub jest zainstalowany, program użyje jego.
+- W raporcie widać, którym konwerterem powstał DWG.
+
+### Poprawki
+- Czarne warstwy (budynki, pikiety, ogrodzenia…) mają kolor 7 zamiast koloru RGB 0,0,0.
+  Na ciemnym tle w AutoCAD linie były niewidoczne; teraz na ekranie dopasowują się
+  do tła, a na wydruku są czarne.
+
 ## [0.6.1] - 2026-12-10
 
 ### Nowe

@@ -69,8 +69,12 @@ class _Units:
 def _layer(doc, name, rgb, lw=None, linetype=None):
     if name in doc.layers:
         return
-    lay = doc.layers.add(name, color=7 if tuple(rgb) == (0, 0, 0) else 3)
-    lay.rgb = tuple(rgb)
+    black = tuple(rgb) == (0, 0, 0)
+    lay = doc.layers.add(name, color=7 if black else 3)
+    if not black:
+        # czarny zostaje kolorem 7: na ekranie dopasowuje się do tła (na ciemnym tle
+        # AutoCAD kolor RGB 0,0,0 byłby niewidoczny), na wydruku jest czarny
+        lay.rgb = tuple(rgb)
     if lw is not None:
         lay.dxf.lineweight = lw
     if linetype:
@@ -305,7 +309,8 @@ def _legend(msp, std, u: _Units, present: dict, lx, ly, style):
         if not present.get(key):
             continue
         s = std[key]
-        att = {"layer": lay, "true_color": ezdxf.colors.rgb2int(tuple(s["rgb"]))}
+        att = ({"layer": lay, "color": 7} if tuple(s["rgb"]) == (0, 0, 0) else
+               {"layer": lay, "true_color": ezdxf.colors.rgb2int(tuple(s["rgb"]))})
         if "line_mm" in s:
             att["lineweight"] = u.lw(s["line_mm"])
         cy = y - row / 2

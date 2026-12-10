@@ -13,6 +13,11 @@ datas = [
 binaries = (collect_dynamic_libs("lazrs") + collect_dynamic_libs("CSF")
             + collect_dynamic_libs("pyogrio"))
 datas += collect_data_files("pyogrio", subdir="gdal_data")      # seed_2d.dgn itd. (zapis DGN)
+# zapis DWG: dxf2dwg z GNU LibreDWG (osobny program, GPL-3.0) — tools/get_libredwg.py
+LIBREDWG = ROOT / "vendor" / "libredwg"
+if not (LIBREDWG / "dxf2dwg.exe").is_file():
+    raise SystemExit("Brak vendor/libredwg — uruchom: python tools/get_libredwg.py")
+datas += [(str(f), "libredwg") for f in LIBREDWG.iterdir() if f.is_file()]
 hidden = collect_submodules("pyogrio", filter=lambda n: ".tests" not in n) + ["lazrs", "CSF", "_CSF", "scipy.spatial._ckdtree", "scipy.ndimage",
           "matplotlib.backends.backend_agg", "matplotlib.backends.backend_pdf"]
 excludes = ["pytest", "tkinter", "IPython", "PyInstaller",

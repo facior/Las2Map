@@ -30,6 +30,9 @@ LICENCJA UŻYTKOWNIKA
    Python/PySide6 – LGPL-3.0, GDAL – MIT, ezdxf – MIT, laspy – BSD, NumPy, SciPy,
    Shapely – BSD, Matplotlib – PSF/BSD, CSF – Apache-2.0). Niniejsza licencja ich nie
    ogranicza; ich licencje są dołączone do pakietów w folderze programu.
+   Zapis DWG wykonuje osobny program dxf2dwg z GNU LibreDWG (GPL-3.0 lub nowsza),
+   dołączony bez zmian w folderze _internal\libredwg wraz z tekstem licencji GPL
+   i adresem kodu źródłowego. Niniejsza licencja nie obejmuje LibreDWG.
 
 7. W sprawach nieuregulowanych stosuje się prawo polskie, w szczególności ustawę
    o prawie autorskim i prawach pokrewnych.

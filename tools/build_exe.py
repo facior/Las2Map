@@ -52,6 +52,7 @@ def main():
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
     # opcjonalnie inny folder wyjściowy (gdy stara wersja z dist/ jest uruchomiona)
     dist = ROOT / (args[0] if args else "dist")
+    subprocess.run([sys.executable, str(ROOT / "tools" / "get_libredwg.py")], check=True)
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
                     "--distpath", str(dist), "--workpath", str(ROOT / "build"),
                     str(ROOT / "tools" / "lasmap.spec")], check=True)

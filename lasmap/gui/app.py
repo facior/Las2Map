@@ -130,7 +130,7 @@ class MainWindow(QMainWindow):
         self.ed_las = QLineEdit()
         self.ed_out = QLineEdit()
         self.ed_oda = QLineEdit(find_oda() or "")
-        self.ed_oda.setPlaceholderText("brak — zapis tylko do DXF")
+        self.ed_oda.setPlaceholderText("puste — DWG zapisze wbudowany LibreDWG")
 
         self.sp_voxel = self._dspin(d.voxel, 0.01, 1.0, 0.01, " m")
         self.sp_grid = self._dspin(d.spot_grid, 1, 100, 1, " m")
@@ -146,7 +146,7 @@ class MainWindow(QMainWindow):
         ff = QFormLayout(files)
         ff.addRow("Chmura LAS/LAZ:", _path_row(self.ed_las, self.pick_las))
         ff.addRow("Plik wynikowy:", _path_row(self.ed_out, self.pick_out))
-        ff.addRow("ODA File Converter:", _path_row(self.ed_oda, self.pick_oda))
+        ff.addRow("ODA File Converter (opcjonalnie):", _path_row(self.ed_oda, self.pick_oda))
 
         self.ed_las.editingFinished.connect(self.load_overview)
 

@@ -252,7 +252,7 @@ class Updater(QObject):
 
 
 LIBS = [("Qt for Python (PySide6)", "LGPL-3.0"), ("GDAL / pyogrio", "MIT"),
-        ("ezdxf", "MIT"), ("laspy, lazrs", "BSD / MIT"), ("NumPy, SciPy", "BSD"),
+        ("ezdxf", "MIT"), ("GNU LibreDWG — zapis DWG (osobny program)", "GPL-3.0"), ("laspy, lazrs", "BSD / MIT"), ("NumPy, SciPy", "BSD"),
         ("Shapely", "BSD"), ("Matplotlib", "PSF / BSD"), ("CSF (cloth simulation)", "Apache-2.0")]
 
 

@@ -10,7 +10,7 @@ import numpy as np
 # format -> (rozszerzenie / sufiks pliku, opis dla użytkownika)
 FORMATS = {
     "dxf": (".dxf", "DXF (CAD, C-Geo, EWMAPA)"),
-    "dwg": (".dwg", "DWG (AutoCAD; wymaga ODA File Converter)"),
+    "dwg": (".dwg", "DWG (AutoCAD 2018)"),
     "dgn": (".dgn", "DGN (MicroStation V7)"),
     "pdf": (".pdf", "PDF do wydruku w skali mapy"),
     "png": (".png", "PNG — obraz mapy"),
