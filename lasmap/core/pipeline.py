@@ -13,6 +13,7 @@ from .ground import classify_ground, build_dtm, Grid
 from .spots import make_spots, obstacles
 from .buildings import building_storeys, extract_buildings
 from .features import detect_features
+from .structure import analyse, outdoor
 from .dxf_out import load_standard, write_dxf
 from .dwg import dxf_to_dwg, dwg_engine
 from .dgn import dxf_to_dgn
@@ -100,7 +101,11 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
     rep.append(f"NMT: {dtm.shape[1]} x {dtm.shape[0]} oczek po {p.dtm_cell} m")
 
     pr.stage(4); check()
-    blds = extract_buildings(xyz, g, dtm, p)
+    nong = xyz[~g]
+    hag = nong[:, 2] - dtm.sample(nong[:, 0], nong[:, 1])
+    ok = np.isfinite(hag)
+    st = analyse(nong[ok], hag[ok], dtm)
+    blds = extract_buildings(xyz, g, dtm, p, st)
     std = load_standard(std_path)
     storeys = building_storeys(xyz, g, dtm, blds, std["budynek"].get("storey_height_m", 3.0))
     rep.append(f"Budynki (do weryfikacji): {len(blds)}"
@@ -114,11 +119,17 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
         zone = unary_union(blds).buffer(0.3)
         keep = ~shapely.contains_xy(zone, spots[:, 0], spots[:, 1])
         spots = spots[keep]
+    if len(spots):
+        # bez pikiet z wnętrz widzianych przez okna (budynek bez zamkniętego obrysu)
+        spots = spots[outdoor(xyz[g][:, :2], spots[:, :2], st)]
     rep.append(f"Pikiety: {len(spots)}")
 
     pr.stage(6); check()
-    feats = detect_features(xyz, g, dtm, blds, p, progress=pr.sub)
-    rep.append(f"Drzewa: {len(feats.trees)}, słupy: {len(feats.poles)}")
+    feats = detect_features(xyz, g, dtm, blds, p, progress=pr.sub, st=st)
+    n_crown = int((feats.trees[:, 3] == 0).sum())
+    rep.append(f"Drzewa: {len(feats.trees)}"
+               + (f" (w tym {n_crown} po samej koronie — położenie przybliżone)" if n_crown else "")
+               + f", słupy: {len(feats.poles)}")
     rep.append(f"Ogrodzenia: {len(feats.fences)} linii, "
                f"{sum(l.length for l in feats.fences):.0f} m")
     rep.append(f"Ściany budynków bez zamkniętego obrysu: {len(feats.walls)} linii, "

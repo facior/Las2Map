@@ -168,12 +168,18 @@ z pliku domyślnego.
 
 ## Ograniczenia
 
-- Budynki rozpoznawane są po punktach ≥ 2 m nad terenem. Duże drzewa, wiaty, maszyny
+- Budynki rozpoznawane są po punktach ≥ 2 m nad terenem. Wiaty, maszyny i gęsta zieleń
   mogą dać fałszywy budynek — każdy wynik wymaga sprawdzenia.
+- Gdy skaner widział trzy ściany, czwarta jest poprowadzona prosto między końcami
+  bocznych: prawdziwa może leżeć dalej. Gdy widać mniej niż połowę obwodu, zostają same
+  linie ścian. Części niższe niż 4 m (garaże) dostają osobny obrys.
 - Gdy chmura obejmuje wnętrze budynku, podłoga wygląda jak grunt — pikiety wewnątrz
   obrysów budynków są usuwane.
-- Drzewa i słupy: tylko obiekty z widocznym pniem na wysokości 1,0–1,6 m nad terenem.
-  Drzewa za gęstymi krzewami i słupy przy samej ścianie budynku (< 0,5 m) są pomijane.
+- Drzewa i słupy: najpierw obiekty z widocznym pniem na wysokości 1,0–1,6 m nad terenem.
+  Drzewo z zasłoniętym pniem program stawia w środku korony (położenie przybliżone),
+  a zwarte grupy drzew może pokazać jako jedno lub kilka. Znak drogowy wyższy niż 3 m
+  jest rysowany jako słup.
+  Słupy przy samej ścianie budynku (< 0,5 m) są pomijane.
   Typ słupa (oświetleniowy, energetyczny…) i gatunek drzewa trzeba ustalić samemu.
 - Ogrodzenia: odrzucane są linie z zajętym pasem obok (boki samochodów, krzewy,
   żywopłoty) — ogrodzenie tuż przy zaparkowanym aucie może zostać pominięte.

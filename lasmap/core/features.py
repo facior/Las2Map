@@ -14,6 +14,7 @@ from shapely.ops import linemerge, unary_union
 
 from .ground import Grid
 from .params import Params
+from .structure import Structure, analyse, outdoor
 
 EIGHT = np.ones((3, 3), bool)
 
@@ -175,16 +176,12 @@ def _dense(hits: np.ndarray, cell: float, size: float, min_frac: float = 0.6):
 STEM_CELL = 0.1
 
 
-def detect_stems(ng: np.ndarray, hag: np.ndarray, zone, dtm: Grid, p: Params):
-    """Pnie i słupy: przekrój na wysokości 1,0–1,6 m nad gruntem.
+POLE_MIN_H = 3.0      # [m] niższe trzony to słupki i znaki
+POLE_LO, POLE_HI = 2.4, 3.2   # przekrój nad dachami aut, które zasłaniają dół słupa
 
-    Drzewo = pionowy pień + korona dookoła. Słup = cienki pionowy trzon bez korony.
-    """
-    sl = (hag >= p.stem_lo) & (hag <= p.stem_hi)
-    xy = ng[sl, :2]
-    xy = xy[_outside(zone, xy)]
-    if len(xy) < 5:
-        return np.empty((0, 4)), np.empty((0, 3))
+
+def _components(xy: np.ndarray):
+    """Skupiska punktów przekroju (indeksy), łączone przez sąsiednie komórki."""
     o, ix, iy, shape = _occupancy(xy, STEM_CELL)
     occ = np.zeros(shape, bool)
     occ[iy, ix] = True
@@ -192,66 +189,189 @@ def detect_stems(ng: np.ndarray, hag: np.ndarray, zone, dtm: Grid, p: Params):
     plab = lab[iy, ix]
     order = np.argsort(plab, kind="stable")
     bounds = np.searchsorted(plab[order], np.arange(1, n + 2))
+    return [order[bounds[k]:bounds[k + 1]] for k in range(n)]
 
-    col = (hag >= 0.2) & (hag <= 3.0)
+
+def _shaft(P: np.ndarray, small: float = 0.35):
+    """Środek i promień okrągłego lub drobnego przekroju albo None."""
+    ext = math.hypot(*np.ptp(P, axis=0))
+    if ext > 1.6:
+        return None
+    fit = _circle_fit(P) if ext > 0.12 else None
+    if fit is not None and 0.03 <= fit[1] <= 0.8 and fit[2] <= max(0.02, 0.25 * fit[1]) \
+            and np.hypot(*(fit[0] - P.mean(axis=0))) <= fit[1] + 0.05:
+        return fit[0], fit[1]
+    if ext <= small:
+        return P.mean(axis=0), max(ext / 2, 0.03)
+    return None
+
+
+def detect_stems(ng: np.ndarray, hag: np.ndarray, zone, dtm: Grid, p: Params,
+                 st: Structure | None = None):
+    """Pnie i słupy: przekrój na wysokości 1,0–1,6 m nad gruntem.
+
+    Drzewo = pionowy pień + korona dookoła. Słup = cienki pionowy trzon bez korony.
+    Korona to tylko punkty zieleni (structure.py), a trzon przy elewacji to rynna,
+    pilaster albo ościeże, nie drzewo.
+    """
+    st = st or analyse(ng, hag, dtm)
+    near_wall = ndimage.binary_dilation(st.facade, EIGHT)
+    sl = (hag >= p.stem_lo) & (hag <= p.stem_hi)
+    xy = ng[sl, :2]
+    xy = xy[_outside(zone, xy)]
+    trees, poles = [], []
+
+    col = (hag >= 0.2) & (hag <= 8.0)
     col_xy, col_h = ng[col, :2], hag[col]
+    if not len(col_xy):
+        return np.empty((0, 4)), np.empty((0, 3))
     col_tree = cKDTree(col_xy)
     up = hag > 2.5
     up_xy, up_h = ng[up, :2], hag[up]
     keep = _outside(zone, up_xy)          # ściany i dachy budynków to nie korony
     up_xy, up_h = up_xy[keep], up_h[keep]
     up_tree = cKDTree(up_xy) if len(up_xy) else None
-    sl_tree = cKDTree(xy)
+    up_veg = st.at(st.veg, up_xy)
 
-    trees, poles = [], []
-    for k in range(n):
-        idx = order[bounds[k]:bounds[k + 1]]
+    def above(c, r):
+        """(liczba punktów korony wokół, najwyższy punkt nad trzonem)"""
+        if up_tree is None:
+            return 0, 0.0
+        near = up_tree.query_ball_point(c, r + 0.3)
+        far = up_tree.query_ball_point(c, 4.0)
+        top = float(up_h[near].max()) if near else 0.0
+        crown = int(up_veg[far].sum()) - int(up_veg[near].sum())
+        if crown < p.tree_crown_min and len(far) - len(near) >= p.tree_crown_min:
+            # korona rzadka albo gładka (strzyżona, tuja) nie wygląda na zieleń, ale
+            # otacza pień ze wszystkich stron; wysięgnik i ściana są z jednej
+            q = up_xy[far] - c
+            q = q[np.hypot(q[:, 0], q[:, 1]) > r + 0.3]
+            sect = np.floor((np.arctan2(q[:, 1], q[:, 0]) / (2 * np.pi) + 0.5) * 12).astype(int) % 12
+            if (np.bincount(sect, minlength=12) >= 0.02 * len(q)).sum() >= 10:
+                crown = len(q)
+        return crown, top
+
+    def on_wall(c, r):
+        """Trzon w linii ściany: rynna, pilaster, ościeże (także na rzadkiej elewacji)."""
+        if st.at(near_wall, c)[0]:
+            return True
+        if up_tree is None:
+            return False
+        k = np.array(up_tree.query_ball_point(c, 2.0), int)
+        q = up_xy[k[up_h[k] < 5.0]] - c             # wyżej bywa wysięgnik latarni
+        q = q[np.hypot(q[:, 0], q[:, 1]) > r + 0.3]
+        if len(q) < 15:
+            return False
+        m = q.mean(axis=0)
+        w, v = np.linalg.eigh(np.cov((q - m).T))
+        # dłuższe niż 2 m: tablica znaku drogowego jest krótsza
+        return (math.sqrt(max(w[0], 0)) < 0.25 and np.ptp(q @ v[:, 1]) > 2.0
+                and abs(float(m @ v[:, 0])) < 0.4)
+
+    def filled(c, r, lo, hi):
+        """Część ćwierćmetrowych pięter lo–hi, w których trzon ma punkty."""
+        h = col_h[col_tree.query_ball_point(c, r + 0.15)]
+        n = int(round((hi - lo) / 0.25))
+        return len(np.unique(np.floor((h[(h >= lo) & (h < hi)] - lo) / 0.25))) / n
+
+    def height(c):
+        return float(dtm.sample(np.array([c[0]]), np.array([c[1]]))[0])
+
+    sl_tree = cKDTree(xy) if len(xy) >= 5 else None
+    for idx in _components(xy) if sl_tree is not None else []:
         if len(idx) < 4:
             continue
-        P = xy[idx]
-        ext = math.hypot(*np.ptp(P, axis=0))
-        if ext > 1.6:
+        fit = _shaft(xy[idx])
+        if fit is None:
             continue
-        fit = _circle_fit(P) if ext > 0.12 else None
-        if fit is not None and 0.03 <= fit[1] <= 0.8 and fit[2] <= max(0.02, 0.25 * fit[1]) \
-                and np.hypot(*(fit[0] - P.mean(axis=0))) <= fit[1] + 0.05:
-            c, r = fit[0], fit[1]
-        elif ext <= 0.35:
-            c, r = P.mean(axis=0), max(ext / 2, 0.03)
-        else:
-            continue
+        c, r = fit
         # samotny obiekt, nie fragment ściany/ogrodzenia/krzewu
         ring = len(sl_tree.query_ball_point(c, r + 1.0)) - len(sl_tree.query_ball_point(c, r + 0.3))
         if ring > 0.5 * len(idx):
             continue
-        # ciągłość w pionie 0,3–2,5 m
-        h = col_h[col_tree.query_ball_point(c, r + 0.15)]
-        bins = np.unique(np.floor((h[(h >= 0.3) & (h < 2.5)] - 0.3) / 0.25))
-        if len(bins) < 7:
+        if on_wall(c, r):
             continue
-        crown, top = 0, 0.0
-        if up_tree is not None:
-            near = up_tree.query_ball_point(c, r + 0.3)
-            far = up_tree.query_ball_point(c, 4.0)
-            crown = len(far) - len(near)
-            top = float(up_h[near].max()) if near else 0.0
-        H = float(dtm.sample(np.array([c[0]]), np.array([c[1]]))[0])
+        if filled(c, r, 0.3, 2.55) < 7 / 9:      # ciągłość w pionie
+            continue
+        crown, top = above(c, r)
         if crown >= p.tree_crown_min:
-            trees.append((c[0], c[1], H, r))
-        elif r <= p.pole_max_r and top >= 3.0:
-            poles.append((c[0], c[1], H))
+            trees.append((c[0], c[1], height(c), r))
+        elif r <= p.pole_max_r and top >= POLE_MIN_H:
+            poles.append((c[0], c[1], height(c)))
+
+    # słupy zasłonięte do połowy przez auta: przekrój wyżej
+    sl = (hag >= POLE_LO) & (hag <= POLE_HI)
+    hx = ng[sl, :2]
+    hx = hx[_outside(zone, hx)]
+    if len(hx) >= 5:
+        hi_tree = cKDTree(hx)
+        for idx in _components(hx):
+            if len(idx) < 8:
+                continue
+            fit = _shaft(hx[idx], 0.45)
+            if fit is None or fit[1] > p.pole_max_r:
+                continue
+            c, r = fit
+            if any(np.hypot(c[0] - q[0], c[1] - q[1]) < 1.0 for q in trees + poles):
+                continue
+            ring = len(hi_tree.query_ball_point(c, r + 1.0)) - len(hi_tree.query_ball_point(c, r + 0.3))
+            if ring > 0.2 * len(idx) or on_wall(c, r):
+                continue
+            if filled(c, r, 1.0, 4.5) < 0.9 or above(c, r)[0] >= p.tree_crown_min:
+                continue
+            poles.append((c[0], c[1], height(c)))
     return np.array(trees).reshape(-1, 4), np.array(poles).reshape(-1, 3)
+
+
+def detect_crowns(ng: np.ndarray, hag: np.ndarray, zone, stems: np.ndarray, dtm: Grid,
+                  p: Params, st: Structure) -> np.ndarray:
+    """Drzewa widoczne tylko po koronie (pień zasłonięty): środek korony.
+
+    Zwraca wiersze (c0, c1, H, r) z r = 0 — położenie przybliżone.
+    """
+    veg = ndimage.binary_opening(ndimage.binary_closing(st.veg), EIGHT)
+    cell = st.cell
+    ny, nx = veg.shape
+    YY, XX = np.mgrid[0:ny, 0:nx]
+    cen = np.c_[(st.x0 + (XX.ravel() + 0.5) * cell), (st.y0 + (YY.ravel() + 0.5) * cell)]
+    if zone is not None and not zone.is_empty:
+        veg &= _outside(zone, cen).reshape(veg.shape)
+    dist = ndimage.distance_transform_edt(np.pad(veg, 1))[1:-1, 1:-1] * cell
+    smooth = ndimage.gaussian_filter(dist, 1.0)
+    out = []
+    taken = [tuple(s[:2]) for s in stems]
+    # od największych koron; jedna korona = jedno drzewo
+    peak = (smooth == ndimage.maximum_filter(smooth, 5)) & (dist >= p.crown_min_r)
+    jj, ii = np.nonzero(peak)
+    for k in np.argsort(-dist[jj, ii], kind="stable"):
+        j, i = jj[k], ii[k]
+        R = dist[j, i]
+        c = np.array([st.x0 + (i + 0.5) * cell, st.y0 + (j + 0.5) * cell])
+        w = int(math.ceil(R / cell))
+        win = st.top[max(0, j - w):j + w + 1, max(0, i - w):i + w + 1]
+        if win.max() < p.crown_min_h:
+            continue
+        box = np.s_[max(0, j - w):j + w + 1, max(0, i - w):i + w + 1]
+        if st.wall[box].sum() > 0.15 * veg[box].sum():
+            continue                         # narożnik, wykusz, balkon — nie korona
+        if any(math.hypot(c[0] - q[0], c[1] - q[1]) < max(3.0, 1.5 * R) for q in taken):
+            continue
+        taken.append(tuple(c))
+        out.append((c[0], c[1], float(dtm.sample(c[:1], c[1:])[0]), 0.0))
+    return np.array(out).reshape(-1, 4)
 
 
 # --- ogrodzenia ------------------------------------------------------------------
 FENCE_CELL = 0.1
 
 
-def detect_fences(ng: np.ndarray, hag: np.ndarray, zone, stems: np.ndarray, p: Params):
+def detect_fences(ng: np.ndarray, hag: np.ndarray, zone, stems: np.ndarray, p: Params,
+                  st: Structure | None = None):
     """Cienkie pionowe ściany 0,2–2,2 m nad gruntem, z wolnym pasem po obu stronach.
 
     Zwraca (ogrodzenia, ściany). Linia, nad którą ściana ciągnie się wyżej niż 2,5 m,
     to elewacja budynku (widziana z jednej strony, bez zamkniętego obrysu), nie ogrodzenie.
+    Linie, nad którymi jest głównie zieleń, pomijamy.
     """
     hi_sel = (hag >= 2.5) & (hag <= 8.0)
     hi_xy = ng[hi_sel, :2]
@@ -310,6 +430,8 @@ def detect_fences(ng: np.ndarray, hag: np.ndarray, zone, stems: np.ndarray, p: P
             okk = (jx >= 0) & (jy >= 0) & (jx < shape[1]) & (jy < shape[0])
             hit[okk] |= high[jy[okk], jx[okk]]
         if hit.mean() >= 0.5:
+            if st is not None and st.at(st.veg, a + u * ts[:, None]).mean() > 0.5:
+                continue    # gałęzie ułożone przypadkiem w linię
             walls.append((a, b))
             continue
         busy = [frac(occ, np.array([a + u * t + side * nrm * s
@@ -486,7 +608,7 @@ def _trace_down(s, gx, gy, dtm: Grid, poly, cell, max_len: float = 30.0):
 
 
 def detect_features(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid, buildings: list,
-                    p: Params, progress=None) -> Features:
+                    p: Params, progress=None, st: Structure | None = None) -> Features:
     zone = unary_union(buildings).buffer(0.5) if buildings else None
     ng = xyz[~is_ground]
     hag = ng[:, 2] - dtm.sample(ng[:, 0], ng[:, 1])
@@ -496,12 +618,18 @@ def detect_features(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid, buildings
     if progress:
         progress(0.0, "Drzewa i słupy")
     if len(ng):
-        f.trees, f.poles = detect_stems(ng, hag, zone, dtm, p)
+        st = st or analyse(ng, hag, dtm)
+        f.trees, f.poles = detect_stems(ng, hag, zone, dtm, p, st)
+        crowns = detect_crowns(ng, hag, zone, np.vstack([f.trees[:, :2], f.poles[:, :2]]), dtm, p, st)
+        f.trees = np.vstack([f.trees, crowns])
+        ground_xy = xyz[is_ground][:, :2]
+        f.trees = f.trees[outdoor(ground_xy, f.trees[:, :2], st)]
+        f.poles = f.poles[outdoor(ground_xy, f.poles[:, :2], st)]
     if progress:
         progress(0.3, "Ogrodzenia")
     stems = np.vstack([f.trees[:, :2], f.poles[:, :2]])
     if len(ng):
-        f.fences, f.walls = detect_fences(ng, hag, zone, stems, p)
+        f.fences, f.walls = detect_fences(ng, hag, zone, stems, p, st)
     if progress:
         progress(0.55, "Krawężniki")
     f.kerbs = detect_kerbs(xyz[is_ground], zone, p)
