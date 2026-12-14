@@ -3,6 +3,23 @@
 Każda wersja ma tu swoją sekcję `## [x.y.z] - data`. Treść sekcji trafia do opisu wydania
 na GitHubie i do okna aktualizacji w programie.
 
+## [0.7.1] - 2026-12-14
+
+### Poprawki
+- Budynki nie są już sklejane z drzewami i podwórzem w jeden obrys, a domy połączone
+  garażami dostają osobne obrysy (podział po wysokości).
+- Budynek, którego jednej ściany skaner nie widział, dostaje zamknięty obrys; brakująca
+  ściana jest poprowadzona prosto i wymaga sprawdzenia.
+- Budynki o kątach innych niż proste nie są już na siłę prostowane (przesunięcie
+  obrysu najwyżej 0,5 m).
+- Rynny, pilastry i krawędzie elewacji nie są już rysowane jako drzewa.
+- Duże drzewa z zasłoniętym pniem są wykrywane po koronie (położenie przybliżone;
+  ich liczba jest w raporcie).
+- Latarnie i inne słupy zasłonięte do połowy przez zaparkowane auta są wykrywane,
+  a latarnie z wysięgnikiem nie są już mylone z drzewami.
+- Gałęzie i żywopłoty nie są rysowane jako ściany budynków.
+- Większość pikiet z wnętrz budynków, które skaner złapał przez okna, jest usuwana.
+
 ## [0.7.0] - 2026-12-10
 
 ### Nowe

@@ -11,6 +11,7 @@ class Params:
     spot_min_dist: float = 5.0   # min. odstęp pikiet [m]
     bld_min_h: float = 2.0       # min. wysokość nad gruntem dla budynków [m]
     bld_min_area: float = 10.0   # min. pole budynku [m2]
+    bld_low_h: float = 4.0       # niższe części budynku (garaże) dostają osobny obrys [m]
     bld_dp: float = 0.15         # tolerancja Douglasa-Peuckera [m]
     bld_ortho_deg: float = 10.0  # próg przyciągania do kątów prostych [deg]
     bld_rect_min: float = 0.6    # min. prostokątność (pole / pole MBR)
@@ -19,6 +20,8 @@ class Params:
     stem_lo: float = 1.0         # przekrój pni: od [m nad gruntem]
     stem_hi: float = 1.6         # przekrój pni: do [m]
     tree_crown_min: int = 100    # min. liczba punktów korony (drzewo vs słup)
+    crown_min_r: float = 1.5     # drzewo bez widocznego pnia: min. promień korony [m]
+    crown_min_h: float = 4.0     # drzewo bez widocznego pnia: min. wysokość [m]
     pole_max_r: float = 0.25     # maks. promień słupa [m]
     fence_min_len: float = 2.0   # min. długość odcinka ogrodzenia [m]
     fence_min_h: float = 0.4     # min. pionowa rozpiętość ogrodzenia w komórce [m]

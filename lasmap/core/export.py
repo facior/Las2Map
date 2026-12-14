@@ -64,7 +64,7 @@ def write_geojson(path: str, spots, buildings, features, std: dict) -> None:
     if features is not None:
         for X, Y, H, r in features.trees:
             add("Point", [float(Y), float(X), float(H)], std["drzewo"]["layer"], "drzewo",
-                srednica_pnia=round(2 * float(r), 2))
+                srednica_pnia=round(2 * float(r), 2) if r > 0 else None)  # None: tylko korona
             ys.append(Y)
         for X, Y, H in features.poles:
             add("Point", [float(Y), float(X), float(H)], std["slup"]["layer"], "słup")
