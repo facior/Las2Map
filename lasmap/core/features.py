@@ -23,6 +23,7 @@ EIGHT = np.ones((3, 3), bool)
 class Features:
     trees: np.ndarray = field(default_factory=lambda: np.empty((0, 4)))  # c0, c1, H, r pnia
     poles: np.ndarray = field(default_factory=lambda: np.empty((0, 3)))  # c0, c1, H
+    signs: int = 0        # pominięte znaki drogowe
     fences: list = field(default_factory=list)                            # LineString
     kerbs: list = field(default_factory=list)                             # LineString
     walls: list = field(default_factory=list)   # LineString: ściany budynków bez obrysu
@@ -177,6 +178,8 @@ STEM_CELL = 0.1
 
 
 POLE_MIN_H = 3.0      # [m] niższe trzony to słupki i znaki
+SHAFT_GAP = 1.5       # [m] dłuższa przerwa w trzonie: wyżej to już nie słup (daleki słup ma rzadkie punkty)
+SIGN_MAX_H = 5.0      # [m] słupek znaku drogowego jest niższy
 POLE_LO, POLE_HI = 2.4, 3.2   # przekrój nad dachami aut, które zasłaniają dół słupa
 
 
@@ -221,10 +224,11 @@ def detect_stems(ng: np.ndarray, hag: np.ndarray, zone, dtm: Grid, p: Params,
     xy = xy[_outside(zone, xy)]
     trees, poles = [], []
 
-    col = (hag >= 0.2) & (hag <= 8.0)
+    col = (hag >= 0.2) & (hag <= 15.0)
     col_xy, col_h = ng[col, :2], hag[col]
+    col_xyz, col_veg = ng[col], st.at(st.veg, ng[col, :2])
     if not len(col_xy):
-        return np.empty((0, 4)), np.empty((0, 3))
+        return np.empty((0, 4)), np.empty((0, 3)), 0
     col_tree = cKDTree(col_xy)
     up = hag > 2.5
     up_xy, up_h = ng[up, :2], hag[up]
@@ -232,6 +236,7 @@ def detect_stems(ng: np.ndarray, hag: np.ndarray, zone, dtm: Grid, p: Params,
     up_xy, up_h = up_xy[keep], up_h[keep]
     up_tree = cKDTree(up_xy) if len(up_xy) else None
     up_veg = st.at(st.veg, up_xy)
+    up_flat = st.at(st.roof, up_xy)      # płyta balkonu, daszek: nie korona
 
     def above(c, r):
         """(liczba punktów korony wokół, najwyższy punkt nad trzonem)"""
@@ -244,10 +249,12 @@ def detect_stems(ng: np.ndarray, hag: np.ndarray, zone, dtm: Grid, p: Params,
         if crown < p.tree_crown_min and len(far) - len(near) >= p.tree_crown_min:
             # korona rzadka albo gładka (strzyżona, tuja) nie wygląda na zieleń, ale
             # otacza pień ze wszystkich stron; wysięgnik i ściana są z jednej
-            q = up_xy[far] - c
+            far = np.array(far, int)
+            q = up_xy[far[~up_flat[far]]] - c
             q = q[np.hypot(q[:, 0], q[:, 1]) > r + 0.3]
             sect = np.floor((np.arctan2(q[:, 1], q[:, 0]) / (2 * np.pi) + 0.5) * 12).astype(int) % 12
-            if (np.bincount(sect, minlength=12) >= 0.02 * len(q)).sum() >= 10:
+            if len(q) >= p.tree_crown_min and \
+                    (np.bincount(sect, minlength=12) >= 0.02 * len(q)).sum() >= 10:
                 crown = len(q)
         return crown, top
 
@@ -274,8 +281,55 @@ def detect_stems(ng: np.ndarray, hag: np.ndarray, zone, dtm: Grid, p: Params,
         n = int(round((hi - lo) / 0.25))
         return len(np.unique(np.floor((h[(h >= lo) & (h < hi)] - lo) / 0.25))) / n
 
+    def shaft(c, r):
+        """Wysokość ciągłego trzonu albo None, gdy nad nim wisi elewacja lub dach.
+
+        Rynna czy ościeże urywa się pod gzymsem, balkonem, okapem — wierzchołkiem
+        nie jest wtedy słup, tylko budynek nad nim."""
+        k = np.array(col_tree.query_ball_point(c, r + 0.15), int)
+        lay = np.unique(np.floor(col_h[k] / 0.25)) * 0.25 if len(k) else np.empty(0)
+        if not len(lay):
+            return None
+        cut = np.flatnonzero(np.diff(lay) > SHAFT_GAP)
+        top = (lay[cut[0]] if len(cut) else lay[-1]) + 0.25
+        k = np.array(col_tree.query_ball_point(c, r + 0.3), int)
+        over = k[(col_h[k] > top + 1.0) & ~col_veg[k]]
+        # płyta nad trzonem (balkon, daszek): kilka komórek poziomej płaszczyzny;
+        # głowica latarni zajmuje najwyżej jedną
+        ring = c + st.cell * np.array([(i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+        slab = st.at(st.roof, ring).sum() >= 4
+        return None if len(over) >= 5 or slab else top
+
+    def sign(c, top):
+        """Znak drogowy: niski słup z płaską pionową tablicą przy trzonie."""
+        if top >= SIGN_MAX_H:
+            return False
+        k = np.array(col_tree.query_ball_point(c, 1.0), int)
+        q = col_xyz[k]
+        q = q[(np.hypot(*(q[:, :2] - c).T) > 0.2) & (col_h[k] >= 1.5) & (col_h[k] <= top + 0.3)]
+        if len(q) < 30:
+            return False
+        w, v = np.linalg.eigh(np.cov((q - q.mean(axis=0)).T))
+        thick, wide = math.sqrt(max(w[0], 0)), math.sqrt(max(w[1], 0))
+        # tablica (czasem dwie plecami albo z ramką): cienka względem szerokości
+        return thick < 0.1 and thick < 0.3 * wide and abs(v[2, 0]) < 0.3
+
     def height(c):
         return float(dtm.sample(np.array([c[0]]), np.array([c[1]]))[0])
+
+    signs = 0
+    checked = []            # trzony już ocenione (także odrzucone znaki i rynny)
+
+    def add_pole(c, r):
+        nonlocal signs
+        checked.append(c)
+        top = shaft(c, r)
+        if top is None or top < POLE_MIN_H:
+            return
+        if sign(c, top):
+            signs += 1          # znaków drogowych nie ma na mapie zasadniczej
+        else:
+            poles.append((c[0], c[1], height(c)))
 
     sl_tree = cKDTree(xy) if len(xy) >= 5 else None
     for idx in _components(xy) if sl_tree is not None else []:
@@ -293,11 +347,11 @@ def detect_stems(ng: np.ndarray, hag: np.ndarray, zone, dtm: Grid, p: Params,
             continue
         if filled(c, r, 0.3, 2.55) < 7 / 9:      # ciągłość w pionie
             continue
-        crown, top = above(c, r)
+        crown, _ = above(c, r)
         if crown >= p.tree_crown_min:
             trees.append((c[0], c[1], height(c), r))
-        elif r <= p.pole_max_r and top >= POLE_MIN_H:
-            poles.append((c[0], c[1], height(c)))
+        elif r <= p.pole_max_r:
+            add_pole(c, r)
 
     # słupy zasłonięte do połowy przez auta: przekrój wyżej
     sl = (hag >= POLE_LO) & (hag <= POLE_HI)
@@ -312,15 +366,15 @@ def detect_stems(ng: np.ndarray, hag: np.ndarray, zone, dtm: Grid, p: Params,
             if fit is None or fit[1] > p.pole_max_r:
                 continue
             c, r = fit
-            if any(np.hypot(c[0] - q[0], c[1] - q[1]) < 1.0 for q in trees + poles):
+            if any(np.hypot(c[0] - q[0], c[1] - q[1]) < 1.0 for q in trees + poles + checked):
                 continue
             ring = len(hi_tree.query_ball_point(c, r + 1.0)) - len(hi_tree.query_ball_point(c, r + 0.3))
             if ring > 0.2 * len(idx) or on_wall(c, r):
                 continue
             if filled(c, r, 1.0, 4.5) < 0.9 or above(c, r)[0] >= p.tree_crown_min:
                 continue
-            poles.append((c[0], c[1], height(c)))
-    return np.array(trees).reshape(-1, 4), np.array(poles).reshape(-1, 3)
+            add_pole(c, r)
+    return np.array(trees).reshape(-1, 4), np.array(poles).reshape(-1, 3), signs
 
 
 def detect_crowns(ng: np.ndarray, hag: np.ndarray, zone, stems: np.ndarray, dtm: Grid,
@@ -619,7 +673,7 @@ def detect_features(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid, buildings
         progress(0.0, "Drzewa i słupy")
     if len(ng):
         st = st or analyse(ng, hag, dtm)
-        f.trees, f.poles = detect_stems(ng, hag, zone, dtm, p, st)
+        f.trees, f.poles, f.signs = detect_stems(ng, hag, zone, dtm, p, st)
         crowns = detect_crowns(ng, hag, zone, np.vstack([f.trees[:, :2], f.poles[:, :2]]), dtm, p, st)
         f.trees = np.vstack([f.trees, crowns])
         ground_xy = xyz[is_ground][:, :2]

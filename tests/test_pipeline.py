@@ -111,3 +111,24 @@ def test_cli_report_on_console_without_polish_letters(tmp_path, synth_las, monke
     main([str(synth_las), "-o", str(tmp_path / "mapa.dxf")])
     sys.stdout.flush()
     assert b"DXF" in raw.getvalue() and (tmp_path / "mapa.dxf").exists()
+
+
+def test_indoor_scan_warning(tmp_path):
+    """Skan z wnętrza: grunt to podłoga, obrys to wewnętrzna strona ścian."""
+    import numpy as np
+    from tests.conftest import make_cloud, BLD, terrain_z
+    xyz = make_cloud()
+    x0, y0, x1, y1 = BLD
+    rng = np.random.default_rng(1)
+    out = ~((xyz[:, 0] > x0 - 1) & (xyz[:, 0] < x1 + 1) & (xyz[:, 1] > y0 - 1) & (xyz[:, 1] < y1 + 1))
+    xyz = xyz[~out | (xyz[:, 2] > terrain_z(xyz[:, 0]) + 0.2)]   # bez terenu na zewnątrz
+    k = 20000
+    xyz = np.vstack([xyz, np.c_[rng.uniform(x0 + .3, x1 - .3, k), rng.uniform(y0 + .3, y1 - .3, k),
+                                terrain_z(30) + np.zeros(k)]])
+    r = run_pipeline(str(write_las(tmp_path / "w.las", xyz)), str(tmp_path / "w.dxf"), Params())
+    assert "skan z wnętrza" in r.report
+
+
+def test_no_indoor_warning_outdoors(tmp_path, synth_las):
+    r = run_pipeline(str(synth_las), str(tmp_path / "m.dxf"), Params())
+    assert "skan z wnętrza" not in r.report

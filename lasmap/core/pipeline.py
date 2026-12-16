@@ -19,6 +19,8 @@ from .dwg import dxf_to_dwg, dwg_engine
 from .dgn import dxf_to_dgn
 from .export import FORMATS, out_path, render_map, write_geojson, write_points_txt
 
+INDOOR_SHARE = 0.6    # taka część gruntu w obrysach: skan z wnętrza (podłoga)
+
 # udział etapów w pasku postępu
 _STAGES = [("Czytanie", 0.36), ("Transformacja", 0.02), ("Grunt", 0.27),
            ("NMT", 0.05), ("Budynki", 0.07), ("Pikiety", 0.08), ("Obiekty", 0.11),
@@ -137,9 +139,16 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
     spot_stats = {}
     spots = make_spots(dtm, ground, p, obs, allowed=allowed, stats=spot_stats)
     rep.append(f"Pikiety: {len(spots)} (w tym {spot_stats['added']} w lukach siatki)")
+    indoor = zone is not None and shapely.contains_xy(zone, *ground[:, :2].T).mean() > INDOOR_SHARE
+    if indoor:
+        rep.append("UWAGA: skan z wnętrza budynku — większość gruntu to podłoga. Obrys "
+                   "przebiega po wewnętrznej stronie ścian; rzeczywisty obrys jest większy "
+                   "o grubość muru. Ściany działowe dzielą budynek na kilka obrysów.")
     if not len(spots):
-        rep.append("UWAGA: brak pikiet. Nie znaleziono miejsc z wystarczającym pomiarem "
-                   "terenu poza budynkami i przeszkodami. Sprawdź obrysy i zasięg skanu.")
+        rep.append("UWAGA: brak pikiet. " + (
+            "Skan nie obejmuje terenu na zewnątrz budynku." if indoor else
+            "Nie znaleziono miejsc z wystarczającym pomiarem terenu poza budynkami "
+            "i przeszkodami. Sprawdź obrysy i zasięg skanu."))
     del obs, ground
 
     pr.stage(6); check()
@@ -147,7 +156,8 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
     n_crown = int((feats.trees[:, 3] == 0).sum())
     rep.append(f"Drzewa: {len(feats.trees)}"
                + (f" (w tym {n_crown} po samej koronie — położenie przybliżone)" if n_crown else "")
-               + f", słupy: {len(feats.poles)}")
+               + f", słupy: {len(feats.poles)}"
+               + (f" (pominięte znaki drogowe: {feats.signs})" if feats.signs else ""))
     rep.append(f"Ogrodzenia: {len(feats.fences)} linii, "
                f"{sum(l.length for l in feats.fences):.0f} m")
     rep.append(f"Ściany budynków bez zamkniętego obrysu: {len(feats.walls)} linii, "

@@ -192,11 +192,15 @@ z pliku domyślnego.
   bocznych: prawdziwa może leżeć dalej. Gdy widać mniej niż połowę obwodu, zostają same
   linie ścian. Części niższe niż 4 m (garaże) dostają osobny obrys.
 - Gdy chmura obejmuje wnętrze budynku, podłoga wygląda jak grunt — pikiety wewnątrz
-  obrysów budynków są usuwane.
+  obrysów budynków są usuwane. Skan zrobiony w całości od środka daje obrys po
+  wewnętrznej stronie ścian (raport ostrzega): rzeczywisty obrys jest większy o grubość
+  muru, a ściany działowe dzielą budynek na kilka obrysów.
 - Drzewa i słupy: najpierw obiekty z widocznym pniem na wysokości 1,0–1,6 m nad terenem.
   Drzewo z zasłoniętym pniem program stawia w środku korony (położenie przybliżone),
-  a zwarte grupy drzew może pokazać jako jedno lub kilka. Znak drogowy wyższy niż 3 m
-  jest rysowany jako słup.
+  a zwarte grupy drzew może pokazać jako jedno lub kilka. Znaki drogowe (słupek niższy
+  niż 5 m z płaską tablicą) są pomijane — nie ma ich na mapie zasadniczej; raport podaje
+  ich liczbę. Znak na latarni nie jest osobnym obiektem. Trzon urwany pod balkonem,
+  gzymsem czy okapem (rynna, ościeże) nie jest słupem.
   Słupy przy samej ścianie budynku (< 0,5 m) są pomijane.
   Typ słupa (oświetleniowy, energetyczny…) i gatunek drzewa trzeba ustalić samemu.
 - Ogrodzenia: odrzucane są linie z zajętym pasem obok (boki samochodów, krzewy,

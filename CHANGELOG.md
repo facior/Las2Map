@@ -3,6 +3,16 @@
 Każda wersja ma tu swoją sekcję `## [x.y.z] - data`. Treść sekcji trafia do opisu wydania
 na GitHubie i do okna aktualizacji w programie.
 
+## [0.7.3] - 2026-12-17
+
+### Poprawki
+- Znaki drogowe nie są już rysowane jako słupy (na mapie zasadniczej ich nie ma);
+  raport podaje, ile pominięto.
+- Rynny i ościeża urwane pod balkonem, gzymsem czy okapem nie są już słupami ani
+  drzewami.
+- Raport ostrzega, gdy skan zrobiono z wnętrza budynku: obrys przebiega wtedy po
+  wewnętrznej stronie ścian, a rzeczywisty jest większy o grubość muru.
+
 ## [0.7.2] - 2026-12-16
 
 ### Jakość szkicu
