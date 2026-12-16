@@ -3,6 +3,18 @@
 Każda wersja ma tu swoją sekcję `## [x.y.z] - data`. Treść sekcji trafia do opisu wydania
 na GitHubie i do okna aktualizacji w programie.
 
+## [0.7.2] - 2026-12-16
+
+### Jakość szkicu
+- Program dopasowuje obrysy do punktów dolnej części elewacji tam, gdzie skan
+  pokazuje wystarczająco długi, pionowy fragment ściany.
+- Na gęsto pomierzonych pasach terenu między węzłami siatki pojawiają się
+  dodatkowe pikiety. Wysokości na zboczach uwzględniają lokalne nachylenie.
+- Program sprawdza sześć położeń opisu wysokości, żeby ograniczyć kolizje
+  z obrysami, liniami, symbolami i innymi opisami.
+- Podgląd i mapa pomijają punkty oznaczone w LAS jako wyłączone lub szum
+  (klasy 7 i 18). Raport podaje ich liczbę i ostrzega, gdy nie ma pikiet.
+
 ## [0.7.1] - 2026-12-14
 
 ### Poprawki

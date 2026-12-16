@@ -69,8 +69,15 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
             raise Cancelled()
 
     pr.stage(0)
-    xyz = read_thinned(las_path, p.voxel, p.chunk, progress=pr.sub, cancel=cancel)
+    if any(not np.isfinite(v) or v <= 0 for v in
+           (p.spot_grid, p.spot_min_dist, p.dtm_cell, p.kerb_cell, p.scale, p.tin_tol)):
+        raise ValueError("Oczka siatki, odstępy, skala i tolerancja muszą być dodatnie.")
+    stats = {}
+    xyz = read_thinned(las_path, p.voxel, p.chunk, progress=pr.sub, cancel=cancel, stats=stats)
+    rep.append(f"Punkty LAS: {stats['total']:,}, pominięty szum i punkty wyłączone: {stats['skipped']:,}")
     if len(xyz) == 0:
+        if stats["skipped"]:
+            raise ValueError("Wszystkie punkty LAS oznaczono jako szum lub wyłączono.")
         raise ValueError("Plik nie zawiera punktów.")
     rep.append(f"Punkty po przerzedzeniu ({p.voxel} m): {len(xyz):,}")
 
@@ -98,6 +105,8 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
 
     pr.stage(3); check()
     dtm = build_dtm(xyz[g], p.dtm_cell)
+    if min(dtm.shape) < 2:
+        raise ValueError("Punkty gruntu leżą w jednym rzędzie siatki. Zmniejsz oczko NMT lub sprawdź zasięg skanu.")
     rep.append(f"NMT: {dtm.shape[1]} x {dtm.shape[0]} oczek po {p.dtm_cell} m")
 
     pr.stage(4); check()
@@ -105,6 +114,7 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
     hag = nong[:, 2] - dtm.sample(nong[:, 0], nong[:, 1])
     ok = np.isfinite(hag)
     st = analyse(nong[ok], hag[ok], dtm)
+    del nong, hag, ok
     blds = extract_buildings(xyz, g, dtm, p, st)
     std = load_standard(std_path)
     storeys = building_storeys(xyz, g, dtm, blds, std["budynek"].get("storey_height_m", 3.0))
@@ -113,16 +123,24 @@ def run_pipeline(las_path: str, out_dxf: str, p: Params,
 
     pr.stage(5); check()
     obs = obstacles(xyz, g, dtm)
-    spots = make_spots(dtm, xyz[g], p, obs)
-    if len(spots) and blds:
-        # bez pikiet wewnątrz budynków (skan może obejmować podłogi)
-        zone = unary_union(blds).buffer(0.3)
-        keep = ~shapely.contains_xy(zone, spots[:, 0], spots[:, 1])
-        spots = spots[keep]
-    if len(spots):
-        # bez pikiet z wnętrz widzianych przez okna (budynek bez zamkniętego obrysu)
-        spots = spots[outdoor(xyz[g][:, :2], spots[:, :2], st)]
-    rep.append(f"Pikiety: {len(spots)}")
+    zone = unary_union(blds).buffer(0.3) if blds else None
+    ground = xyz[g]
+
+    def allowed(xy):
+        # Podłoga widziana przez okno nie może wykluczyć pikiety na ulicy obok.
+        keep = np.ones(len(xy), bool)
+        if zone is not None:
+            keep &= ~shapely.contains_xy(zone, *xy.T)
+        keep[keep] = outdoor(ground[:, :2], xy[keep], st)
+        return keep
+
+    spot_stats = {}
+    spots = make_spots(dtm, ground, p, obs, allowed=allowed, stats=spot_stats)
+    rep.append(f"Pikiety: {len(spots)} (w tym {spot_stats['added']} w lukach siatki)")
+    if not len(spots):
+        rep.append("UWAGA: brak pikiet. Nie znaleziono miejsc z wystarczającym pomiarem "
+                   "terenu poza budynkami i przeszkodami. Sprawdź obrysy i zasięg skanu.")
+    del obs, ground
 
     pr.stage(6); check()
     feats = detect_features(xyz, g, dtm, blds, p, progress=pr.sub, st=st)

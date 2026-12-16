@@ -9,7 +9,7 @@ import laspy
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
-from .reader import Cancelled
+from .reader import Cancelled, usable_points
 
 PICK_R = 0.3     # promień szukania punktów wokół kliknięcia [m]
 MAX_PX = 2500    # najdłuższy bok obrazu [piksele]
@@ -36,31 +36,38 @@ def sample_points(path: str, target: int = 3_000_000, run: int = 64,
             for pts in f.chunk_iterator(1_000_000):
                 if cancel is not None and cancel.is_set():
                     raise Cancelled()
-                xyz = np.c_[pts.x, pts.y, pts.z]
+                valid = usable_points(pts)
                 if keep < 1:
-                    xyz = xyz[rng.random(len(xyz)) < keep]
+                    valid &= rng.random(len(pts)) < keep
+                part = pts[valid]
+                xyz = np.c_[part.x, part.y, part.z]
                 parts.append(xyz)
                 done += len(pts)
                 if progress:
                     progress(done / n, f"Podgląd chmury: {done:,} pkt")
             return np.vstack(parts)
-        offset, reclen = h.offset_to_point_data, h.point_format.size
+        offset = h.offset_to_point_data
         scales, offs = np.asarray(h.scales), np.asarray(h.offsets)
-    mm = np.memmap(path, np.uint8, "r", offset=offset, shape=(n, reclen))
+    mm = np.memmap(path, h.point_format.dtype(), "r", offset=offset, shape=(n,))
+    run = min(run, target)
     k = target // run
-    starts = np.sort(rng.integers(0, n - run, k))
+    starts = np.sort(rng.integers(0, n - run + 1, k))
     out = np.empty((k * run, 3))
+    used = 0
     step = 20_000
     for i in range(0, k, step):
         if cancel is not None and cancel.is_set():
             raise Cancelled()
         idx = (starts[i:i + step, None] + np.arange(run)).ravel()
-        rec = np.ascontiguousarray(mm[idx, :12])
-        out[i * run:i * run + len(idx)] = rec.view("<i4").reshape(-1, 3) * scales + offs
+        rec = laspy.PackedPointRecord(mm[idx], h.point_format)
+        valid = usable_points(rec)
+        xyz = np.c_[rec.X, rec.Y, rec.Z][valid]
+        out[used:used + len(xyz)] = xyz * scales + offs
+        used += len(xyz)
         if progress:
             progress(i / k, f"Podgląd chmury: {i * run:,} pkt")
     del mm
-    return out
+    return out[:used]
 
 
 @dataclass
@@ -82,6 +89,8 @@ class Overview:
 
 
 def build_overview(xyz: np.ndarray) -> Overview:
+    if not len(xyz):
+        raise ValueError("Brak punktów do podglądu po pominięciu szumu i punktów wyłączonych.")
     lo = np.percentile(xyz[:, :2], 0.2, axis=0) - 2.0
     hi = np.percentile(xyz[:, :2], 99.8, axis=0) + 2.0
     inside = np.all((xyz[:, :2] >= lo) & (xyz[:, :2] <= hi), axis=1)

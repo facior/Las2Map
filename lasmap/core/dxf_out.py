@@ -14,7 +14,8 @@ import numpy as np
 import ezdxf
 from ezdxf import bbox
 from ezdxf.enums import TextEntityAlignment
-from shapely.geometry import LineString, Polygon
+from shapely import STRtree
+from shapely.geometry import LineString, Polygon, Point, box
 
 from .sheet import sheets_500
 
@@ -135,6 +136,39 @@ def storey_label(n: int | None, std: dict) -> str:
     return f'{bd["function_unknown"]}{n if n else ""}'
 
 
+def _spot_labels(spots, buildings, features, fmt, th, off, u):
+    """Rozmieść opisy wokół nieprzesuwanych pikiet. Geometria w osiach (N, E)."""
+    fixed = list(buildings)
+    fixed.extend(Point(x, y) for x, y, _ in spots)
+    if features is not None:
+        fixed.extend(features.walls + features.kerbs + features.fences)
+        for slope in features.slopes:
+            fixed.extend(slope["top"] + slope["bottom"] + slope["hachures"])
+        fixed.extend(Point(x, y).buffer(u.m(1.5)) for x, y, *_ in features.trees)
+        fixed.extend(Point(x, y).buffer(u.m(0.5)) for x, y, _ in features.poles)
+    index = STRtree(fixed)
+    placed = {}
+    for X, Y, H in spots:
+        label = fmt.format(H)
+        width = th * 0.86 * len(label)
+        key = (math.floor(X / (16 * th)), math.floor(Y / (16 * th)))
+        nearby = [r for i in range(key[0] - 1, key[0] + 2)
+                  for j in range(key[1] - 1, key[1] + 2) for r in placed.get((i, j), ())]
+        best = math.inf
+        for dx, dy in ((off, off), (off, -off - th), (-off - width, off),
+                       (-off - width, -off - th), (-width / 2, off), (-width / 2, -off - th)):
+            x, y = Y + dx, X + dy
+            rect = box(y - 0.2 * th, x - 0.1 * th, y + 1.15 * th, x + width + 0.1 * th)
+            score = len(index.query(rect, predicate="intersects"))
+            score += 5 * sum(rect.intersects(r) for r in nearby)
+            if score < best:
+                best, pos, bounds = score, (x, y), rect
+            if not best:
+                break
+        placed.setdefault(key, []).append(bounds)
+        yield label, pos
+
+
 def write_dxf(path: str, spots: np.ndarray, buildings: list[Polygon],
               std: dict, scale: int, features=None, storeys=None, meta=None) -> None:
     """storeys: liczba kondygnacji nadziemnych dla każdego budynku (albo None);
@@ -158,9 +192,10 @@ def write_dxf(path: str, spots: np.ndarray, buildings: list[Polygon],
     th = u.m(sp["text_height_mm"])
     off = u.m(sp["text_offset_mm"])
     fmt = f"{{:.{sp['decimals']}f}}"
-    for X, Y, H in spots:
+    labels = _spot_labels(spots, buildings, features, fmt, th, off, u)
+    for (X, Y, H), (label, pos) in zip(spots, labels):
         msp.add_blockref(sp["block"], (Y, X, H), dxfattribs={"layer": sp["layer"]})
-        _text(msp, fmt.format(H), (Y + off, X + off), th, sp["text_layer"], style)
+        _text(msp, label, pos, th, sp["text_layer"], style)
 
     bh = u.m(bd["text_height_mm"])
     for i, poly in enumerate(buildings):

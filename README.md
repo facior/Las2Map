@@ -106,6 +106,24 @@ Opcje: `--voxel 0.05` (przerzedzenie), `--spot-grid 10` (oczko pikiet), `--tin-t
 
 Obok DXF zapisuje się raport `*_raport.txt` (liczby obiektów, odchyłki transformacji).
 
+### Jak sprawdzić wynik
+
+- **Dane wejściowe.** Podgląd i mapa pomijają klasy szumu 7 i 18 oraz punkty
+  z flagą `withheld`. Pozostałe punkty przechodzą klasyfikację gruntu w programie.
+  Raport podaje liczbę pominiętych punktów przed przerzedzeniem.
+- **Wysokości.** Pikieta potrzebuje co najmniej trzech punktów gruntu w promieniu
+  0,5 m, w tym jednego do 0,4 m. Na równym zboczu program dopasowuje lokalną
+  płaszczyznę. Przy nierównościach korzysta z mediany najbliższych pomiarów.
+  Na dobrze pomierzonym terenie dodatkowe pikiety wypełniają luki między węzłami
+  siatki, np. na wąskiej ulicy. W raporcie znajdziesz ich liczbę.
+- **Budynki.** Program szuka pionowych fragmentów elewacji na wysokości
+  0,45–2,45 m nad terenem. Może skorygować obrys o maksymalnie 0,5 m względem
+  wstępnego obrysu po prostowaniu. Ta granica nie określa dokładności mapy.
+  Szczególnie sprawdź ściany zasłonięte i wspólne ściany sąsiednich brył.
+- **Czytelność.** Położenie tekstu wysokości zależy od sąsiednich obiektów.
+  Położenie samej pikiety pozostaje takie samo. W gęstej zabudowie opisy
+  mogą wciąż wymagać przesunięcia w CAD.
+
 ## Punkty dostosowania (transformacja do PL-2000)
 
 Plik tekstowy (do wiersza poleceń `--control` albo **Wczytaj…** w oknie), jeden punkt w linii — współrzędne lokalne z chmury i te same punkty w PL-2000:

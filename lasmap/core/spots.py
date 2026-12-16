@@ -1,5 +1,6 @@
 """Pikiety wysokościowe: siatka + punkty charakterystyczne z uproszczenia TIN."""
 import numpy as np
+from scipy import ndimage
 from scipy.spatial import Delaunay, cKDTree
 
 from .ground import Grid
@@ -27,6 +28,10 @@ def _tin_points(dtm: Grid, init: np.ndarray, tol: float) -> np.ndarray:
         return np.empty((0, 3))
     P = np.c_[cx[ii], cy[jj], dtm.z[jj, ii]]
     pts = init.copy()
+    # Przy milionowych współrzędnych PL-2000 Qhull może scalać bliskie wierzchołki.
+    origin = np.array([dtm.x0, dtm.y0])
+    P[:, :2] -= origin
+    pts[:, :2] -= origin
     added, errs = [], []
     for _ in range(50):
         try:
@@ -61,11 +66,54 @@ def _tin_points(dtm: Grid, init: np.ndarray, tol: float) -> np.ndarray:
     if not added:
         return np.empty((0, 3))
     pts_out, e = np.vstack(added), np.concatenate(errs)
+    pts_out[:, :2] += origin
     return pts_out[np.argsort(-e, kind="stable")]
 
 
+def _spot_height(c, pts):
+    """Wysokość w miejscu pikiety, bez uśredniania obu stron uskoku."""
+    if len(pts) < 3:
+        return None
+    xy = pts[:, :2] - c
+    r = np.hypot(*xy.T)
+    if r.min() > 0.40:
+        return None
+    z = pts[:, 2]
+    if len(z) >= 8:
+        # Dopasowanie płaszczyzny na zboczu, także przy nierównej gęstości skanu.
+        A = np.c_[xy, np.ones(len(z))]
+        coef, _, rank, _ = np.linalg.lstsq(A, z, rcond=None)
+        if rank == 3:
+            res = np.abs(z - A @ coef)
+            good = res <= max(0.015, 3 * np.median(res))
+            if good.sum() >= 0.75 * len(z) and np.median(res) <= 0.015:
+                coef, _, rank, _ = np.linalg.lstsq(A[good], z[good], rcond=None)
+                if rank == 3 and z.min() - 0.02 <= coef[2] <= z.max() + 0.02:
+                    return float(coef[2])
+    near = z[np.argsort(r)[:9]]
+    return float(np.median(near))
+
+
+def _fill_candidates(dtm, spacing):
+    """Gęsto pomierzone miejsca między oczkami siatki, np. na wąskiej jezdni."""
+    window = max(3, round(1.0 / dtm.cell) | 1)
+    cover = ndimage.uniform_filter(dtm.hits.astype(float), window, mode="constant")
+    j, i = np.nonzero(dtm.hits & (cover >= 0.7))
+    if not len(i):
+        return np.empty((0, 2))
+    # Jeden kandydat na mały kwadrat, najpierw obszary o największym pokryciu.
+    step = max(1, int(spacing / (4 * dtm.cell)))
+    key = (j // step) * (dtm.shape[1] // step + 1) + i // step
+    quality = np.round(cover[j, i], 5)
+    order = np.argsort(-quality, kind="stable")
+    _, first = np.unique(key[order], return_index=True)
+    idx = order[np.sort(first)]
+    cx, cy = dtm.centers()
+    return np.c_[cx[i[idx]], cy[j[idx]]]
+
+
 def make_spots(dtm: Grid, ground_xyz: np.ndarray, p: Params,
-               obstacles_xyz: np.ndarray | None = None) -> np.ndarray:
+               obstacles_xyz: np.ndarray | None = None, allowed=None, stats=None) -> np.ndarray:
     """obstacles_xyz: punkty nie-gruntu 0,2–2 m nad NMT (ściany, auta, krzaki) —
     w ich pobliżu (SUPPORT_R) pikiet nie stawiamy."""
     if len(ground_xyz) == 0:
@@ -84,20 +132,25 @@ def make_spots(dtm: Grid, ground_xyz: np.ndarray, p: Params,
     init[np.isnan(init[:, 2]), 2] = np.nanmean(dtm.z)
     tin = _tin_points(dtm, init, p.tin_tol)
 
-    cand = np.vstack([tin[:, :2], grid]) if len(tin) else grid
+    extra_dist = max(p.spot_min_dist, 0.72 * g)
+    extra = _fill_candidates(dtm, extra_dist)
+    cand = np.vstack([tin[:, :2], grid, extra])
+    primary = len(tin) + len(grid)
     tree = cKDTree(ground_xyz[:, :2])
-    nb = tree.query_ball_point(cand, SUPPORT_R)
+    valid = tree.query_ball_point(cand, SUPPORT_R, return_length=True) >= 3
     if obstacles_xyz is not None and len(obstacles_xyz):
         blocked = cKDTree(obstacles_xyz[:, :2]).query(cand, k=1,
                                                       distance_upper_bound=SUPPORT_R)[0]
-        nb = [ids if not np.isfinite(b) else [] for ids, b in zip(nb, blocked)]
+        valid &= ~np.isfinite(blocked)
+    if allowed is not None and valid.any():
+        valid[valid] = allowed(cand[valid])
     out = []
+    added = 0
     acc = {}  # haszowanie przestrzenne do kontroli min. odstępu
-    d = p.spot_min_dist
-    for c, ids in zip(cand, nb):
-        if not ids:
-            continue
-        k = (int(np.floor(c[0] / d)), int(np.floor(c[1] / d)))
+    for i in np.flatnonzero(valid):
+        c = cand[i]
+        d = p.spot_min_dist if i < primary else extra_dist
+        k = (int(np.floor(c[0] / extra_dist)), int(np.floor(c[1] / extra_dist)))
         close = False
         for a in range(k[0] - 1, k[0] + 2):
             for b in range(k[1] - 1, k[1] + 2):
@@ -107,7 +160,14 @@ def make_spots(dtm: Grid, ground_xyz: np.ndarray, p: Params,
                         break
         if close:
             continue
-        z = float(np.median(ground_xyz[ids, 2]))
+        ids = tree.query_ball_point(c, SUPPORT_R)
+        z = _spot_height(c, ground_xyz[ids])
+        if z is None:
+            continue
+        if i >= primary:
+            added += 1
         acc.setdefault(k, []).append((c[0], c[1]))
         out.append((c[0], c[1], z))
+    if stats is not None:
+        stats["added"] = added
     return np.array(out) if out else np.empty((0, 3))

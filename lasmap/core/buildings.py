@@ -246,6 +246,107 @@ def _straighten(poly: Polygon, p: Params) -> Polygon:
     return out if out.is_valid and not out.is_empty else poly
 
 
+def _facade_fit(a, b, points):
+    """Przesunięcie i nachylenie elewacji względem odcinka obrysu.
+
+    Po jednym głosie na pół metra wzdłuż ściany. Pojedyncze gęste skupisko
+    (np. słup przy narożniku) nie może przeważyć nad resztą elewacji.
+    """
+    length = np.linalg.norm(b - a)
+    if length < 2:
+        return None
+    u = (b - a) / length
+    v = np.array([-u[1], u[0]])
+    rel = points[:, :2] - (a + b) / 2
+    t, d = rel @ u, rel @ v
+    take = (np.abs(t) < length / 2 - 0.15) & (np.abs(d) <= MAX_SHIFT + 0.1)
+    if take.sum() < 30:
+        return None
+    t, d, z = t[take], d[take], points[take, 2]
+    block = np.floor((t + length / 2) / 0.5)
+    order = np.argsort(block)
+    samples = []
+    for ids in np.split(order, np.flatnonzero(np.diff(block[order])) + 1):
+        if len(ids) < 6:
+            continue
+        center = np.median(d[ids])
+        near = ids[np.abs(d[ids] - center) <= 0.08]
+        if len(near) >= max(5, len(ids) * 0.45) and np.ptp(z[near]) >= 0.65:
+            samples.append((np.median(t[near]), np.median(d[near])))
+    if len(samples) < max(4, length):
+        return None
+    x, y = np.array(samples).T
+    # Odporny na uskoki estymator nachylenia z par odległych od siebie próbek.
+    if len(x) > 100:
+        pick = np.linspace(0, len(x) - 1, 100, dtype=int)
+        x, y = x[pick], y[pick]
+    i, j = np.nonzero(x[:, None] - x[None, :] > 0.25 * length)
+    if not len(i):
+        return None
+    slope = np.median((y[i] - y[j]) / (x[i] - x[j]))
+    offset = np.median(y - slope * x)
+    good = np.abs(y - slope * x - offset) <= 0.08
+    if (good.mean() < 0.7 or np.ptp(x[good]) < 0.5 * length
+            or abs(offset) > MAX_SHIFT or abs(slope) > 0.08):
+        return None
+    return offset, math.atan(slope)
+
+
+def _refine_outline(poly, points):
+    """Skoryguj raster na podstawie dolnej części elewacji. Zachowaj kąty obrysu."""
+    c = np.asarray(poly.exterior.coords)
+    edges = list(zip(c[:-1], c[1:]))
+    fits = [_facade_fit(a, b, points) for a, b in edges]
+    votes = sorted((fit[1], np.linalg.norm(b - a))
+                   for (a, b), fit in zip(edges, fits) if fit is not None)
+    if not votes:
+        return poly
+    angles, weights = np.array(votes).T
+    # Krótki, jedyny pomierzony bok nie uzasadnia obrotu całego budynku.
+    turn = (angles[np.searchsorted(np.cumsum(weights), weights.sum() / 2)]
+            if len(votes) >= 2 and weights.sum() >= poly.length / 2 else 0.0)
+    lines = []
+    for (a, b), fit in zip(edges, fits):
+        u = (b - a) / np.linalg.norm(b - a)
+        mid = (a + b) / 2
+        if fit is not None:
+            mid = mid + fit[0] * np.array([-u[1], u[0]])
+        lines.append((mid, _rot(u, turn)))
+    corners = []
+    for i, (q, v) in enumerate(lines):
+        x = _line_intersection(*lines[i - 1], q, v)
+        if x is None or np.linalg.norm(x - c[i]) > 1.5 * MAX_SHIFT:
+            return poly
+        corners.append(x)
+    out = Polygon(corners)
+    if (not out.is_valid or abs(out.area - poly.area) > 0.2 * poly.area
+            or out.hausdorff_distance(poly) > MAX_SHIFT):
+        return poly
+    return out
+
+
+def _refine_buildings(polys, ng, hag, min_area):
+    if not polys:
+        return []
+    points = ng[(hag >= 0.45) & (hag <= 2.45)]
+    if not len(points):
+        return polys
+    tree = cKDTree(points[:, :2])
+    out = polys.copy()
+    for i, poly in enumerate(polys):
+        lo, hi = np.array(poly.bounds).reshape(2, 2)
+        ids = tree.query_ball_point((lo + hi) / 2, np.linalg.norm(hi - lo) / 2 + 1)
+        refined = _refine_outline(poly, points[ids])
+        if refined is poly or refined.area < min_area:
+            continue
+        # Nie rozsuń wspólnych ścian domu i garażu ani nie nałóż obrysów.
+        if any(j != i and (poly.distance(q) < 0.02 or refined.intersects(q))
+               for j, q in enumerate(out)):
+            continue
+        out[i] = refined
+    return out
+
+
 def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
                       p: Params, st: Structure | None = None) -> list[Polygon]:
     ng = xyz[~is_ground]
@@ -269,6 +370,7 @@ def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
     occ[iy, ix] = True
     occ = ndimage.binary_fill_holes(ndimage.binary_closing(occ, iterations=3))
     lab, n = ndimage.label(occ)
+    sizes = np.bincount(lab.ravel())
     plab = lab[iy, ix]
     order = np.argsort(plab, kind="stable")
     bounds = np.searchsorted(plab[order], np.arange(1, n + 2))
@@ -276,7 +378,7 @@ def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
     # 2) każda bryła w układzie obróconym do kierunku ścian: podział i obrysy
     for k in range(1, n + 1):
         idx = order[bounds[k - 1]:bounds[k]]
-        if len(idx) < 10 or (lab == k).sum() * CELL * CELL < 1.0:
+        if len(idx) < 10 or sizes[k] * CELL * CELL < 1.0:
             continue
         pts, h = hi[idx], hh[idx]
         if np.hypot(*np.ptp(pts, axis=0)) < 3.0:
@@ -310,7 +412,7 @@ def extract_buildings(xyz: np.ndarray, is_ground: np.ndarray, dtm: Grid,
             poly = Polygon(_rot(np.asarray(poly.exterior.coords), theta) + c)
             if _is_built(poly, st):
                 out.append(poly)
-    return out
+    return _refine_buildings(out, ng, hag, p.bld_min_area)
 
 
 def building_storeys(xyz: np.ndarray, is_ground: np.ndarray, dtm, buildings,

@@ -144,9 +144,9 @@ def build_dtm(ground_xyz: np.ndarray, cell: float) -> Grid:
             z[hj, hi] = griddata((ii, jj), z[jj, ii], (hi, hj), method="linear")
         except Exception:
             pass
-        still = np.isnan(z)
-        if still.any():
-            idx = ndimage.distance_transform_edt(still, return_distances=False,
-                                                 return_indices=True)
-            z = z[idx[0], idx[1]]
+    still = np.isnan(z)
+    if still.any():
+        idx = ndimage.distance_transform_edt(still, return_distances=False,
+                                            return_indices=True)
+        z = z[idx[0], idx[1]]
     return Grid(float(x0), float(y0), float(cell), z, hits)
