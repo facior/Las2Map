@@ -150,3 +150,41 @@ def test_no_slope_or_kerb_in_sparse_area():
     dtm = build_dtm(xyz, 0.25)
     f = detect_features(xyz, g, dtm, [], Params())
     assert f.slopes == [] and f.kerbs == []
+
+
+def _with(objs):
+    xyz, g = make_scene()
+    xyz = np.vstack([xyz, *objs])
+    g = np.r_[g, np.zeros(len(xyz) - len(g), bool)]
+    dtm = build_dtm(xyz[g], 0.25)
+    return detect_features(xyz, g, dtm, [], Params())
+
+
+def _post(x, y, top, n=2000, seed=4):
+    rng = np.random.default_rng(seed)
+    a = rng.uniform(0, 2 * np.pi, n)
+    return np.c_[x + 0.04 * np.cos(a), y + 0.04 * np.sin(a), rng.uniform(0, top, n)]
+
+
+def test_road_sign_is_not_pole():
+    """Znaku drogowego nie ma na mapie zasadniczej: tablica przy niskim słupku."""
+    rng = np.random.default_rng(5)
+    k = 3000                                 # tablica 0,7 x 0,7 m, pionowa
+    plate = np.c_[np.full(k, 15.05) + rng.normal(0, .01, k),
+                  35 + rng.uniform(-.35, .35, k), rng.uniform(2.7, 3.4, k)]
+    f = _with([_post(15.0, 35.0, 3.4), plate])
+    assert not any(np.hypot(x - 15, y - 35) < 1 for x, y, _ in f.poles)
+    assert f.signs == 1
+    assert any(np.hypot(x - POLE[0], y - POLE[1]) < 0.15 for x, y, _ in f.poles)
+
+
+def test_post_under_balcony_is_not_pole():
+    """Trzon urwany pod płytą: rynna albo ościeże pod balkonem, nie słup ani drzewo."""
+    rng = np.random.default_rng(6)
+    k = 4000                                 # płyta balkonu 1,5 x 1,5 m na 5 m
+    slab = np.c_[15 + rng.uniform(-.75, .75, k), 35 + rng.uniform(-.75, .75, k),
+                 5 + rng.normal(0, .01, k)]      # spód płyty, widziany z dołu
+    f = _with([_post(15.0, 35.0, 3.6), slab])
+    for x, y, *_ in np.vstack([f.poles[:, :3], f.trees[:, :3]]):
+        assert np.hypot(x - 15, y - 35) > 1
+    assert f.signs == 0
