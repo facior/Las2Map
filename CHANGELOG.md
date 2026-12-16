@@ -3,7 +3,7 @@
 Każda wersja ma tu swoją sekcję `## [x.y.z] - data`. Treść sekcji trafia do opisu wydania
 na GitHubie i do okna aktualizacji w programie.
 
-## [0.7.3] - 2026-12-16
+## [0.7.3] - 2026-12-17
 
 ### Poprawki
 - Znaki drogowe nie są już rysowane jako słupy (na mapie zasadniczej ich nie ma);
